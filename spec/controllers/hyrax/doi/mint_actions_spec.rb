@@ -13,7 +13,7 @@ RSpec.describe Hyrax::DOI::HyraxDOIController, type: :controller do
   before do
     store = Class.new(Hyrax::DOI::CredentialStore) do
       def fetch(provider:)
-        Hyrax::DOI::Credentials.new(provider: provider, prefix: '10.5072',
+        Hyrax::DOI::Credentials.new(provider:, prefix: '10.5072',
                                     username: 'u', password: 'p', mode: 'test')
       end
     end
