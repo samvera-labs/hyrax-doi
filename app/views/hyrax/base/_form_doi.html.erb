@@ -1,4 +1,8 @@
+<%# A form shown again after a failed save carries the DOI reserved on it, which belongs in
+    the reserved field rather than the existing-DOI one. %>
+<% reserved_value = f.object.try(:doi_reserved).presence %>
 <% doi_value = Array(f.object.doi).first %>
+<% doi_value = nil if reserved_value && doi_value == reserved_value %>
 <%# The same check the server makes before minting, so a work type the repository excluded,
     or one with no registrar, is not offered a DOI it would never get. %>
 <% minting_enabled = Hyrax::DOI.config.minting_policy.updatable?(f.object.model) %>
@@ -153,6 +157,7 @@
                     <button type="button"
                             class="btn btn-outline-secondary btn-sm"
                             data-doi-draft-button
+                            <%= 'disabled' if reserved_value %>
                             data-doi-url="<%= hyrax_doi.create_draft_doi_path %>"
                             data-doi-working="<%= t('hyrax.doi.form.draft.working') %>"
                             data-doi-error="<%= t('hyrax.doi.form.draft.error') %>">
@@ -163,14 +168,18 @@
 
                   <%# Submitted as well as shown: a reservation left out of the form is created
                       at DataCite and then abandoned when the work saves without it. %>
-                  <div class="doi-reserved" data-doi-reserved hidden>
+                  <div class="doi-reserved" data-doi-reserved <%= 'hidden' unless reserved_value %>>
                     <%= label_tag "#{param_key}_doi_reserved",
                                   t('hyrax.doi.form.draft.reserved_label'),
                                   class: 'font-weight-bold d-block' %>
                     <div class="doi-reserved__row">
                       <div class="doi-input-group">
                         <span class="doi-input-group__prefix">https://doi.org/</span>
-                        <%= text_field_tag "#{param_key}[doi][]", nil,
+                        <%# Its own parameter, not doi[]: a value in the existing-DOI panel is
+                            a leftover once the depositor picks another mode, but a reserved
+                            DOI is real wherever it was entered, so the two cannot share a
+                            key and be told apart. %>
+                        <%= text_field_tag "#{param_key}[doi_reserved]", reserved_value,
                                            id: "#{param_key}_doi_reserved",
                                            readonly: true,
                                            data: { 'doi-reserved-input': true } %>
@@ -191,7 +200,7 @@
                         not; a status radio the depositor picks later wins, being later in the
                         form. %>
                     <%= hidden_field_tag "#{param_key}[doi_status_when_public]", 'draft',
-                                         id: nil, disabled: true,
+                                         id: nil, disabled: reserved_value.nil?,
                                          data: { 'doi-reserved-intent': true } %>
                   </div>
 
