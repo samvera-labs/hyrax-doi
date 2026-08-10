@@ -141,6 +141,10 @@
         var container = document.querySelector('[data-doi-tab]');
         if (!container) return;
 
+        // A status radio stays checked after the depositor switches to another mode.
+        var mode = container.querySelector('.doi-mode__radio:checked');
+        if (!mode || mode.value !== 'mint') return;
+
         var checked = container.querySelector('[data-doi-status-radio]:checked');
         if (!checked || ['registered', 'findable'].indexOf(checked.value) < 0) return;
 

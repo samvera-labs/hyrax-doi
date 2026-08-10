@@ -9,7 +9,11 @@ module Hyrax
       def create_draft_doi
         return render_disabled unless Flipflop.enabled?(:doi_minting)
 
-        render json: { doi: doi_registrar.mint_draft_doi }, status: :created
+        doi = doi_registrar.mint_draft_doi
+        # Recorded before any work exists to hold it, so an abandoned form leaves a row naming
+        # the DOI rather than a DOI known only to DataCite.
+        identifier_recorder.record_reservation(value: doi)
+        render json: { doi: }, status: :created
       rescue Hyrax::DOI::DataCiteClient::Error => e
         render json: { error: e.message }, status: :bad_gateway
       end
@@ -31,8 +35,27 @@ module Hyrax
         render json: { error: 'Not authorized.' }, status: :forbidden unless current_ability.can_create_any_work?
       end
 
+      def work
+        return @work if defined?(@work)
+
+        @work = Hyrax.query_service.find_by(id: params[:id])
+      rescue Valkyrie::Persistence::ObjectNotFoundError
+        @work = nil
+      end
+
       def doi_registrar
         Hyrax::Identifier::Registrar.for(provider_for_doi.to_sym)
+      end
+
+      def identifier_recorder
+        Hyrax::DOI::IdentifierRecorder.new(scheme: 'doi', provider: provider_for_doi)
+      end
+
+      # The recorder projects the DOI onto the work in memory; saving is what makes it
+      # visible to indexing and the show page.
+      def record_minted(result)
+        identifier_recorder.record_minted(resource: work, value: result.identifier, state: result.state)
+        Hyrax.persister.save(resource: work) if work.respond_to?(:doi_value=)
       end
 
       def provider_for_doi

@@ -62,6 +62,20 @@ RSpec.describe Hyrax::DOI::HyraxDOIController, type: :controller do
       post :create_draft_doi, format: :json
       expect(response).to have_http_status(:forbidden)
     end
+
+    # Without a local record the reserved DOI exists only at DataCite, so an abandoned form
+    # leaves an orphan nothing can find again.
+    it 'records the reservation so it is not an orphan' do
+      stub_request(:post, "#{base}/dois")
+        .to_return(status: 201, body: { data: { id: '10.5072/new-draft' } }.to_json)
+
+      post :create_draft_doi, format: :json
+
+      record = Hyrax::DOI::PersistentIdentifier.find_by(value: '10.5072/new-draft')
+      expect(record).to be_present
+      expect(record.state).to eq 'draft'
+      expect(record.resource_id).to be_nil
+    end
   end
 
   describe 'GET #autofill' do
