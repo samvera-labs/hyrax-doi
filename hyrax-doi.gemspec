@@ -26,7 +26,7 @@ Gem::Specification.new do |spec|
 
   spec.files = Dir["{app,config,db,lib}/**/*", "MIT-LICENSE", "Rakefile", "README.md"]
 
-  spec.add_dependency "rails", ">= 5.2.4.3", "< 8.0"
+  spec.add_dependency "rails", ">= 5.2.4.3", "< 9.0"
 
   spec.add_dependency "hyrax", ">= 2.9", "< 6.0"
   spec.add_dependency "flipflop", "~> 2.3"
