@@ -91,6 +91,27 @@ RSpec.describe Hyrax::DOI::HyraxDOIController, type: :controller do
         .to include('title' => ['Found'], 'date_created' => ['2020'])
     end
 
+    ['http://169.254.169.254/latest', '//internal.example/secret', 'https://doi.org@internal.example/10.1234/x',
+     'not a doi'].each do |input|
+      it "never requests #{input.inspect}, which is not a DOI" do
+        requests = stub_request(:any, /.*/).to_return(status: 200, body: { 'title' => 'Internal' }.to_json)
+
+        get :autofill, params: { doi: input }, format: :json
+
+        expect(response).to have_http_status(:not_found)
+        expect(requests).not_to have_been_requested
+      end
+    end
+
+    it 'accepts a DOI pasted as a link' do
+      stub_request(:get, 'https://doi.org/10.1234/found')
+        .to_return(status: 200, body: { 'title' => 'Found' }.to_json)
+
+      get :autofill, params: { doi: 'https://doi.org/10.1234/found' }, format: :json
+
+      expect(response.parsed_body['attributes']).to include('title' => ['Found'])
+    end
+
     it 'reports a DOI that does not resolve' do
       stub_request(:get, 'https://doi.org/10.1234/missing').to_return(status: 404)
 

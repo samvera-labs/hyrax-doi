@@ -44,7 +44,11 @@ module Hyrax
       private
 
       def fetch(doi)
-        response = connection.get(doi.to_s) do |request|
+        # Faraday follows an absolute URL wherever it points, so only a DOI may get this far.
+        name = DOIName.parse(doi)
+        raise Hyrax::DOI::NotFoundError, "#{doi} is not a DOI" if name.nil?
+
+        response = connection.get(ERB::Util.url_encode(name).gsub('%2F', '/')) do |request|
           request.headers['Accept'] = MEDIA_TYPE
         end
 
