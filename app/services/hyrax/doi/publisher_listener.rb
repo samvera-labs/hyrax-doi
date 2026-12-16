@@ -24,13 +24,12 @@ module Hyrax
 
       # Two reasons to sync: the work holds an identifier we minted and its metadata may have
       # changed, or the depositor asked for a DOI it does not have yet. An externally supplied
-      # DOI belongs to whoever issued it, so it is never pushed.
+      # DOI belongs to whoever issued it, so it is recorded and never pushed.
       def sync(object)
         return if object.blank?
 
-        record = Hyrax::DOI::PersistentIdentifier.primary_for(resource_id: object.id.to_s,
-                                                              scheme: 'doi') ||
-                 claim_reservation(object)
+        record = Hyrax::DOI::PersistentIdentifier.claim_for(object)
+        return record_external(object) if record.nil? && object.try(:held_dois).present?
         return unless record&.minted? || awaiting_first_mint?(object, record)
 
         Hyrax::DOI::SyncDOIJob.perform_later(object.id.to_s)
@@ -44,23 +43,13 @@ module Hyrax
         record.nil? && Hyrax::DOI.config.minting_policy.mintable?(object)
       end
 
-      # A DOI reserved from the deposit form is recorded before the work exists, so its row
-      # carries no resource_id. The first save holding that DOI is what links the two --
-      # without it nothing connects the work to its identifier, so no metadata is ever
-      # pushed and the orphan sweep sees a reservation that was in fact used.
-      #
-      # @return [Hyrax::DOI::PersistentIdentifier, nil]
-      def claim_reservation(object)
-        value = Array.wrap(object.try(:doi_value)).compact_blank.first
-        return if value.blank?
+      # Skips one already recorded, which belongs to another work.
+      def record_external(object)
+        value = object.held_dois.first
+        provider = Hyrax::DOI.config.provider_for('doi')
+        return if provider.nil? || Hyrax::DOI::PersistentIdentifier.with_scheme('doi').exists?(value:)
 
-        record = Hyrax::DOI::PersistentIdentifier.unattached
-                                                 .with_scheme('doi')
-                                                 .find_by(value:)
-        return if record.blank?
-
-        record.update!(resource_id: object.id.to_s, resource_type: object.class.name)
-        record
+        Hyrax::DOI::IdentifierRecorder.new(scheme: 'doi', provider:).record_external(resource: object, value:)
       end
     end
   end

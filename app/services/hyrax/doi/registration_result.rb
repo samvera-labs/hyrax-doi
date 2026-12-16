@@ -10,6 +10,9 @@ module Hyrax
     class RegistrationResult
       attr_reader :identifier, :state, :errors, :response
 
+      # Set on a failure that may succeed if tried again, such as a timeout.
+      attr_writer :transient
+
       delegate :to_s, to: :identifier
 
       ##
@@ -32,6 +35,10 @@ module Hyrax
 
       def failure?
         !success?
+      end
+
+      def transient?
+        @transient.present?
       end
 
       def changed?

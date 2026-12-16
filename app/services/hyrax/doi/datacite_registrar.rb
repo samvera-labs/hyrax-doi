@@ -43,9 +43,10 @@ module Hyrax
       end
 
       ##
+      # @yieldparam doi [String] a newly created DOI, before its metadata is submitted
       # @return [Hyrax::DOI::RegistrationResult]
       def register!(object: work)
-        doi = Array(object.try(:doi_value) || object.try(:doi)).first
+        doi = current_doi(object)
         return RegistrationResult.new(identifier: doi) unless register?(object)
 
         serializer = DataCiteSerializer.new(object, url: work_url(object))
@@ -55,10 +56,11 @@ module Hyrax
                                         errors: ["DataCite requires #{missing.join(', ')}"])
         end
 
-        doi ||= mint_draft_doi
+        doi ||= mint_draft_doi.tap { |minted| yield minted if block_given? }
         submit_to_datacite(object, doi, serializer)
       rescue Hyrax::DOI::DataCiteClient::Error => e
         RegistrationResult.new(identifier: doi, errors: [e.message], response: e.errors)
+                          .tap { |result| result.transient = e.transient? }
       end
 
       def mint_draft_doi
@@ -71,9 +73,13 @@ module Hyrax
       # only asks whether we may touch it. See MintingPolicy#updatable?.
       def register?(work)
         policy = Hyrax::DOI.config.minting_policy
-        return policy.updatable?(work) if Array(work.try(:doi_value) || work.try(:doi)).first.present?
+        return policy.updatable?(work) if current_doi(work).present?
 
         policy.mintable?(work)
+      end
+
+      def current_doi(work)
+        work.respond_to?(:current_doi) ? work.current_doi : Array(work.try(:doi)).first
       end
 
       def public?(work)

@@ -113,6 +113,73 @@ RSpec.describe Hyrax::DOI::PublisherListener do
       end
     end
 
+    context 'when the work saved with a DOI we have no record of' do
+      let(:doi) { '10.9999/theirs' }
+      let(:work) { Hyrax.persister.save(resource: DOIWork.new(title: ['Published'], doi: [doi])) }
+      let(:record) { Hyrax::DOI::PersistentIdentifier.find_by(value: doi) }
+
+      it 'records it as issued elsewhere, and sends nothing' do
+        listener.on_object_metadata_updated(object: work)
+
+        expect(record).to have_attributes(origin: 'external', resource_id: work.id.to_s)
+        expect(Hyrax::DOI::SyncDOIJob).not_to have_received(:perform_later)
+      end
+
+      it 'stops syncing the DOI it replaced' do
+        Hyrax::DOI::PersistentIdentifier.create!(resource_id: work.id.to_s, resource_type: 'DOIWork',
+                                                 scheme: 'doi', provider: 'datacite',
+                                                 value: '10.5072/earlier', state: 'draft',
+                                                 origin: 'minted', primary: true)
+
+        listener.on_object_metadata_updated(object: work)
+
+        expect(work.doi_record).to eq record
+        expect(work.doi_state).to be_nil
+        expect(Hyrax::DOI::SyncDOIJob).not_to have_received(:perform_later)
+      end
+
+      it 'leaves the record alone when another work already holds that DOI' do
+        theirs = Hyrax::DOI::PersistentIdentifier.create!(resource_id: 'another-work', resource_type: 'DOIWork',
+                                                          scheme: 'doi', provider: 'datacite', value: doi,
+                                                          state: 'findable', origin: 'minted', primary: true)
+
+        listener.on_object_metadata_updated(object: work)
+
+        expect(theirs.reload).to have_attributes(resource_id: 'another-work', origin: 'minted')
+        expect(Hyrax::DOI::SyncDOIJob).not_to have_received(:perform_later)
+      end
+
+      it 'records a DOI entered as a link under its plain form' do
+        linked = Hyrax.persister.save(resource: DOIWork.new(title: ['Linked'], doi: ['https://doi.org/10.9999/linked']))
+        listener.on_object_metadata_updated(object: linked)
+
+        expect(linked.doi_record).to have_attributes(value: '10.9999/linked', origin: 'external')
+      end
+
+      it 'leaves the other identifiers on the work alone' do
+        work.doi = [doi, 'ISBN 123']
+        listener.on_object_metadata_updated(object: work)
+
+        expect(work.doi).to eq [doi, 'ISBN 123']
+      end
+
+      it 'does not fail the save when no provider is configured' do
+        Hyrax::DOI.configure { |config| config.default_providers = {} }
+
+        expect { listener.on_object_metadata_updated(object: work) }.not_to raise_error
+      end
+
+      context 'in an attribute that also holds other identifiers' do
+        let(:doi) { 'local-accession-42' }
+
+        it 'records nothing for a value that is not a DOI' do
+          listener.on_object_metadata_updated(object: work)
+
+          expect(Hyrax::DOI::PersistentIdentifier.for_resource(work.id.to_s)).to be_empty
+        end
+      end
+    end
+
     context 'when the DOI came from somewhere else' do
       before do
         Hyrax::DOI::PersistentIdentifier.create!(resource_id: work.id.to_s,

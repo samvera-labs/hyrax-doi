@@ -32,6 +32,33 @@ module Hyrax
       end
 
       ##
+      # The record of the DOI a resource holds now, which may not be the one it was minted
+      # with: a depositor can replace it.
+      #
+      # @return [PersistentIdentifier, nil] nil when the resource holds a DOI we have no
+      #   record of, or no DOI and none was ever minted for it
+      def self.held_by(resource)
+        id = resource.id.to_s
+        return primary_for(resource_id: id, scheme: 'doi') unless resource.respond_to?(:held_dois)
+
+        dois = resource.held_dois
+        return minted.primary_for(resource_id: id, scheme: 'doi') if dois.empty?
+
+        for_resource(id).with_scheme('doi').where(value: dois).min_by { |record| record.minted? ? 0 : 1 }
+      end
+
+      ##
+      # As held_by, first attaching a reserved DOI the resource was saved with.
+      def self.claim_for(resource)
+        dois = resource.try(:held_dois)
+        return held_by(resource) if dois.blank?
+
+        reserved = unattached.with_scheme('doi').find_by(value: dois)
+        reserved&.update!(resource_id: resource.id.to_s, resource_type: resource.class.name)
+        held_by(resource)
+      end
+
+      ##
       # A DOI pasted in during autofill belongs to someone else, so it must never be
       # updated or deleted at the provider.
       def minted?

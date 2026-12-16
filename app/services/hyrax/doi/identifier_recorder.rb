@@ -74,8 +74,9 @@ module Hyrax
         return unless scheme == 'doi'
         return unless resource.respond_to?(:doi_value=)
         return unless record.primary?
+        return if resource.held_dois.include?(record.value)
 
-        resource.doi_value = [record.value]
+        resource.doi_value = [record.value, *resource.doi_value]
       end
     end
   end

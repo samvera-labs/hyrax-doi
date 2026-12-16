@@ -205,6 +205,23 @@ RSpec.describe Hyrax::DOI::DataCiteRegistrar, 'registering' do
     end
   end
 
+  describe 'when creating the DOI fails' do
+    let(:work) { RegisteredWork.new(id: 'abc', title: ['A Work'], doi_status_when_public: 'draft') }
+
+    it 'can be retried when DataCite was never reached' do
+      stub_request(:post, "#{base}/dois").to_raise(Net::OpenTimeout)
+      expect(registrar.register!(object: work)).to be_transient
+    end
+
+    it 'is not retried when the answer was lost, since the DOI may exist' do
+      stub_request(:post, "#{base}/dois").to_raise(Net::ReadTimeout)
+
+      result = registrar.register!(object: work)
+      expect(result).to be_failure
+      expect(result).not_to be_transient
+    end
+  end
+
   describe 'when required metadata is missing' do
     let(:status) { 'findable' }
     let(:work) do

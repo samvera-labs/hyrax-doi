@@ -28,7 +28,7 @@ RSpec.describe 'depositing a work that needs approval' do
     work.permission_manager.read_groups = ['public']
     work.permission_manager.acl.save
     Sipity::Entity.create!(proxy_for_global_id: Hyrax::GlobalID(work).to_s, workflow:, workflow_state: nil)
-    allow(Hyrax::DOI::PersistentIdentifier).to receive(:primary_for)
+    allow(Hyrax::DOI::PersistentIdentifier).to receive(:claim_for)
       .and_return(Hyrax::DOI::PersistentIdentifier.new(origin: 'minted'))
   end
 

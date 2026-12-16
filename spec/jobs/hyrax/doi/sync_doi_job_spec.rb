@@ -77,10 +77,14 @@ RSpec.describe Hyrax::DOI::SyncDOIJob, type: :job do
     end
 
     it 'mints once however many times it runs' do
-      described_class.perform_now(work.id.to_s)
-      described_class.perform_now(work.id.to_s)
+      dois_seen = []
+      registrar = instance_double(Hyrax::DOI::DataCiteRegistrar)
+      allow(registrar).to receive(:register!) { |object:| dois_seen.push(object.current_doi) && result }
+      allow(Hyrax::Identifier::Registrar).to receive(:for).with(:datacite).and_return(registrar)
 
-      expect(Hyrax::DOI::PersistentIdentifier.where(value: '10.5072/fresh').count).to eq 1
+      2.times { described_class.perform_now(work.id.to_s) }
+
+      expect(dois_seen).to eq [nil, '10.5072/fresh']
     end
 
     it 'mints nothing for a work that already holds a DOI' do
@@ -103,6 +107,49 @@ RSpec.describe Hyrax::DOI::SyncDOIJob, type: :job do
       described_class.perform_now(work.id.to_s)
 
       expect(Hyrax::DOI::PersistentIdentifier.for_resource(work.id.to_s)).to be_empty
+    end
+  end
+
+  describe 'a provider failure' do
+    let(:work) do
+      Hyrax.persister.save(resource: DOIWork.new(title: ['Wants one'], doi_status_when_public: 'draft'))
+    end
+
+    def fail_with(transient:)
+      result = Hyrax::DOI::RegistrationResult.new(errors: ['DataCite said no'])
+      result.transient = transient
+      allow(Hyrax::Identifier::Registrar).to receive(:for)
+        .and_return(instance_double(Hyrax::DOI::DataCiteRegistrar, register!: result))
+      ActiveJob::Base.queue_adapter = :test
+    end
+
+    it 'is tried again when it is temporary' do
+      fail_with(transient: true)
+
+      expect { described_class.perform_now(work.id.to_s) }.to enqueue_job(described_class).with(work.id.to_s)
+    end
+
+    it 'is tried again when another process holds the work' do
+      ActiveJob::Base.queue_adapter = :test
+      allow(Hyrax::DOI::WorkLock).to receive(:hold).and_raise(Hyrax::LockManager::UnableToAcquireLockError)
+
+      expect { described_class.perform_now(work.id.to_s) }.to enqueue_job(described_class)
+    end
+
+    it 'is logged and dropped after the last attempt' do
+      fail_with(transient: true)
+      allow(Hyrax.logger).to receive(:error)
+      job = described_class.new(work.id.to_s)
+      job.exception_executions = Hash.new(4)
+
+      expect { job.perform_now }.not_to enqueue_job(described_class)
+      expect(Hyrax.logger).to have_received(:error).with(/Gave up.*#{work.id}/)
+    end
+
+    it 'is not tried again when the metadata was rejected' do
+      fail_with(transient: false)
+
+      expect { described_class.perform_now(work.id.to_s) }.not_to enqueue_job(described_class)
     end
   end
 

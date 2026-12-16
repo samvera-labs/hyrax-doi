@@ -169,6 +169,31 @@ RSpec.describe Hyrax::DOI::DataCiteClient, 'REST v2' do
     end
   end
 
+  describe 'failures worth retrying' do
+    def error_from
+      client.put_doi('10.5072/abc', attributes:)
+    rescue Hyrax::DOI::DataCiteClient::Error => e
+      e
+    end
+
+    it 'reports a timeout as its own error class, so callers rescue one thing' do
+      stub_request(:put, "#{base}/dois/10.5072/abc").to_timeout
+      expect(error_from).to be_transient
+    end
+
+    [429, 500, 503].each do |status|
+      it "treats #{status} as temporary" do
+        stub_request(:put, "#{base}/dois/10.5072/abc").to_return(status:, body: '')
+        expect(error_from).to be_transient
+      end
+    end
+
+    it 'treats rejected metadata as permanent' do
+      stub_request(:put, "#{base}/dois/10.5072/abc").to_return(status: 422, body: '{}')
+      expect(error_from).not_to be_transient
+    end
+  end
+
   describe 'connection reuse' do
     it 'builds one Faraday connection rather than one per call' do
       expect(client.send(:connection)).to be client.send(:connection)

@@ -43,6 +43,16 @@ module Hyrax
         Array.wrap(try(self.class.doi_attribute))
       end
 
+      # The attribute may also hold identifiers of other kinds, so only these are DOIs.
+      def held_dois
+        doi_value.filter_map { |value| Hyrax::DOI::DOIName.parse(value) }
+      end
+
+      # The DOI to register or update: one we minted, over one issued elsewhere.
+      def current_doi
+        doi_record&.value || held_dois.first
+      end
+
       # Callers pass an array, since the PersistentIdentifier record is the source of truth
       # and a resource may hold several identifiers. Where the host declared the attribute
       # to hold one value and reject an array, write the first value rather than letting
@@ -63,7 +73,7 @@ module Hyrax
       def doi_record
         return nil if id.blank?
 
-        Hyrax::DOI::PersistentIdentifier.primary_for(resource_id: id, scheme: 'doi')
+        Hyrax::DOI::PersistentIdentifier.held_by(self)
       end
 
       # What the provider last reported, as distinct from doi_status_when_public, which
