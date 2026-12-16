@@ -5,6 +5,11 @@ RSpec.describe Hyrax::DOI::CredentialStore do
   after { Hyrax::DOI.reset_config! }
 
   describe Hyrax::DOI::EnvCredentialStore do
+    it 'can be loaded by name, as the default is before anything else refers to it' do
+      path, = Object.const_source_location('Hyrax::DOI::EnvCredentialStore')
+      expect(Rails.autoloaders.main.cpath_expected_at(path)).to eq 'Hyrax::DOI::EnvCredentialStore'
+    end
+
     subject(:store) { described_class.new }
 
     around do |example|
