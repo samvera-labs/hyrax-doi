@@ -31,17 +31,25 @@ status is chosen.
 ### Intent and state are separate
 
 The status chosen on the form is the depositor's *intent*. What the provider currently
-reports is recorded separately, and the two legitimately differ: a work marked *findable*
-stays `registered` at DataCite while it is private, and becomes findable when the work
-does — including when an embargo expires.
+reports is recorded separately, and the two legitimately differ:
+
+- **While a work is private or embargoed**, a work marked *findable* is `registered`: its DOI
+  resolves but is not publicly indexed. It becomes findable when the work becomes public,
+  including when an embargo expires.
+- **While a work awaits approval**, its DOI stays a `draft`. Registering is permanent, and a
+  rejected submission would leave a DOI that can never be deleted. Approval moves it forward.
+
+A findable DOI becomes `registered` if its work stops being public, or goes back for review.
 
 A draft DOI is reserved but does not resolve, so it is not shown on the show page.
 
 ### Autofill from an existing DOI
 
 A depositor cataloguing something published elsewhere can paste its DOI and fill the form
-from the metadata its publisher registered. This reads metadata; it mints nothing, and the
-DOI is recorded as external so the gem never tries to update it.
+from the metadata its publisher registered. This reads metadata and mints nothing.
+
+When the work is saved, a DOI this gem did not mint is recorded as external. Its metadata is
+never sent to the provider.
 
 Metadata is read from doi.org by content negotiation, so **any registration agency
 resolves** — CrossRef, DataCite, JaLC, and the rest.
@@ -57,9 +65,9 @@ either overwriting the other.
 Requires the **flexible metadata stack**, which first ships in **Hyrax 5.3.0**, and is
 **Valkyrie-only**. The gem supports both `HYRAX_FLEXIBLE=false` and `HYRAX_FLEXIBLE=true`.
 
-The declared floor is `hyrax >= 5.2` rather than 5.3: the 5.3.0 version bump was never
-merged back to Hyrax's `main`, so an application tracking `main` reports 5.2.0 while running
-the flexible stack. On a released Hyrax, use 5.3.0 or later.
+The declared floor is `hyrax >= 5.2` rather than 5.3: for a time Hyrax's `main` carried the
+flexible stack while still reporting 5.2.0, and an application may be pinned to a commit from
+then. On a released Hyrax, use 5.3.0 or later.
 
 ActiveFedora is not supported as of 1.0.0; use the `0.3-stable` branch for those
 applications. An application migrating to Valkyrie is supported, provided its works are

@@ -22,7 +22,29 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
 - **A sync job mints at most one DOI.** `SyncDOIJob` decided whether to mint from the absence
   of an identifier record, which is only written after the provider replies — so a duplicate
   enqueue, a retry, or two workers taking the same job each saw nothing and each minted a
-  permanent identifier. It now also checks the work's own DOI.
+  permanent identifier. The job now goes through `Hyrax::DOI::WorkRegistration`, which
+  holds a lock per work while it checks, mints, and records. If DataCite's reply to creating
+  a DOI is lost, the request is not repeated, since that could leave an unused draft behind.
+- **A new DOI is recorded before its metadata is sent.** If DataCite rejects the metadata, the
+  work keeps the DOI and the next attempt reuses it.
+- **Failed updates are recorded, logged, and retried.** The reason is kept in `last_error`.
+  Timeouts and provider outages are retried; rejected metadata is not.
+- **A work's index entry is updated after minting**, so its show page has the DOI without
+  another save. An edit saved while DataCite is responding is kept, including a different DOI.
+- **A DOI issued elsewhere is recorded as external when its work is saved**, and the mint
+  action refuses it. DOIs minted by 0.x versions have no record and are treated the same way;
+  see "DOIs minted before this table existed" in docs/CONFIGURATION.md.
+- **A work awaiting approval keeps a draft DOI.** Registering is permanent, so the DOI moves
+  forward only once the work is approved. This is read from the workflow as well as the work,
+  because Hyrax announces a deposit before it saves the work as inactive.
+- **A findable DOI is hidden when its work stops being public**, whatever status the form has.
+- **Other identifiers in the same attribute are kept.** With `holds_doi_in :identifier`, minting
+  replaced every value on the work with the DOI.
+- **A reserved DOI belongs to whoever reserved it.** Any depositor who knew one could enter it on
+  their own work and take it. It can now be used only by the work it was reserved from, or by a
+  new work from the same depositor. The table has two new columns, `reserved_by` and
+  `reserved_for`; add both if you ran an earlier copy of the unreleased migration.
+- **Autofill only requests DOIs.** Anything else, such as a URL, is refused without a request.
 - **Choosing a minting status actually mints.** Selecting Draft, Registered, or Findable
   recorded the intent and nothing acted on it: the listener only enqueued a sync for a work
   that already had an identifier record, and `SyncDOIJob` returned early without one, so no
@@ -128,9 +150,10 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
   it should use real DataCite state; that state now lives on the PID record.
 - **The DataCite client speaks REST v2 only.** State is set by an explicit `event`
   (`register`, `publish`, `hide`) on one idempotent `PUT /dois/:id`, rather than emerging
-  from the side effects of a metadata call, a url call, and a corrective delete. A work
-  whose intent is *findable* but which is not yet public is hidden rather than published,
-  so it resolves for anyone holding the DOI without being publicly indexed.
+  from the side effects of a metadata call, a url call, and a corrective delete. The event
+  depends on the state DataCite reports, because DataCite silently ignores one that state does
+  not allow. A work whose intent is *findable* but which is private or embargoed is held at
+  registered, so it resolves for anyone holding the DOI without being publicly indexed.
 - `DataCiteRegistrar#register!` returns a `RegistrationResult` carrying the state DataCite
   reported, whether anything was sent, and any field-level errors. Missing required
   metadata is reported by name before the request is made, rather than surfacing as a
@@ -151,10 +174,9 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
   `HYRAX_FLEXIBLE` config, and the `allinson` test app) first ships there and is absent from
   every earlier 5.x release.
 
-  The gemspec nevertheless declares `hyrax >= 5.2`. The 5.3.0 version bump lives on the
-  release commit, which was never merged back to `main`, so `main` carries the flexible
-  stack while still declaring 5.2.0. A floor of 5.3 makes the gem unresolvable for any
-  application tracking `main` — Hyku among them.
+  The gemspec nevertheless declares `hyrax >= 5.2`. For a time Hyrax's `main` carried the
+  flexible stack while still declaring 5.2.0, and a floor of 5.3 makes the gem unresolvable
+  for an application pinned to a commit from then.
 - Test harness now runs against Hyrax's own test apps: `koppie` (Postgres metadata, flex
   off), `allinson` (Postgres metadata, flex on), `sirenia` (Fedora metadata/storage), and
   `freyja` (dassie with `VALKYRIE_TRANSITION=true`, the only target with Wings loaded). CI
@@ -255,9 +277,9 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
 - `CredentialStore.field_schema_for('datacite')`, describing the fields a provider needs
   (including which are secret and which offer fixed choices), so an admin form can render
   itself instead of hardcoding field names.
-- `DataCiteRegistrar#ping`, confirming both that DataCite is reachable and that the
-  credentials work, without minting anything or consuming quota. An outage and a rejected
-  password report differently, so the message is actionable.
+- `DataCiteRegistrar#ping`, confirming that DataCite is reachable, that the credentials
+  work, and that the prefix belongs to the account, without minting anything or consuming
+  quota. Each failure has its own message, so it is actionable.
 - `holds_doi_in`, so a work type can hold its DOI in an attribute other than `doi`:
 
   ```ruby

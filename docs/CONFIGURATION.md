@@ -111,6 +111,9 @@ class Monograph < Hyrax::Work
 end
 ```
 
+The attribute may hold other identifiers too: `held_dois` returns only the DOIs, and minting
+adds to the list without removing anything.
+
 Read it back with `doi_value` regardless of the attribute's name. Where the work type
 already declares the attribute — from a metadata profile, a YAML schema, or its own DOI
 support — that declaration wins and the gem does not redeclare it.
@@ -164,5 +167,45 @@ Two columns matter when reading the data:
 - **`state`** is the provider's own vocabulary, stored verbatim — DataCite's
   `draft`/`registered`/`findable`. It is not normalized across providers, because
   DataCite's `findable` and another agency's `public` do not mean the same thing.
-- **`origin`** is `minted` or `external`. The gem only ever updates what it minted; an
-  identifier recorded by autofill belongs to whoever issued it and is left alone.
+- **`origin`** is `minted` or `external`. The gem only ever updates what it minted. A DOI it
+  has no record of is recorded as `external` when its work is next saved, and left alone.
+
+A DOI reserved from a form has no work yet. **`reserved_by`** is the user who reserved it, and
+**`reserved_for`** is the work they were editing, if there was one. Only that work, or a new
+work that user deposits, can use it.
+
+Two more help when a DOI looks out of date:
+
+- **`last_synced_at`** is when the provider last accepted an update.
+- **`last_error`** is why the most recent attempt failed, and is cleared by the next success.
+  A first mint that fails before DataCite creates a DOI has no row to hold this, so its reason
+  is only in the log.
+
+When saving a work triggers the update, timeouts and provider outages are retried
+automatically. Rejected metadata is not: correct the work and save it again.
+
+### DOIs minted before this table existed
+
+A DOI minted by a 0.x version of this gem has no record, so it is treated as external and its
+metadata is not updated. To have the gem manage DOIs from your own DataCite account, record
+them as minted. This covers works of one type whose DOI has your prefix:
+
+```ruby
+prefix = '10.5072/'
+recorder = Hyrax::DOI::IdentifierRecorder.new(scheme: 'doi', provider: 'datacite')
+minted = Hyrax::DOI::PersistentIdentifier.minted.with_scheme('doi')
+
+works = Hyrax.query_service.find_all_of_model(model: Monograph).to_a
+by_doi = works.group_by { |work| work.held_dois.find { |doi| doi.start_with?(prefix) } }
+
+by_doi.except(nil).each do |doi, holders|
+  next if minted.exists?(value: doi)
+  next puts("#{doi} is on several works: #{holders.map(&:id).join(', ')}") if holders.many?
+
+  recorder.record_minted(resource: holders.first, value: doi)
+end
+```
+
+Review any DOI it reports by hand. Whichever work a DOI is recorded for is the one whose
+metadata DataCite will receive, and a findable DOI is permanent. Only include DOIs your
+account owns.
