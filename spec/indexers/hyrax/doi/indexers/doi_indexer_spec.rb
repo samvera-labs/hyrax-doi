@@ -52,6 +52,21 @@ RSpec.describe Hyrax::DOI::Indexers::DOIIndexer do
     expect(CustomIndexedWorkIndexer.new(resource: custom).to_solr['doi_ssim']).to eq ['10.5072/custom']
   end
 
+  it 'indexes only the DOIs of an attribute that holds other identifiers too' do
+    work.doi_value = ['978-3-16-148410-0', '10.5072/abc']
+
+    expect(document['doi_ssim']).to eq ['10.5072/abc']
+    expect(document['doi_tesim']).to eq ['10.5072/abc']
+  end
+
+  it 'indexes the state of a reserved DOI that is not attached to the work yet' do
+    work.doi_value = ['10.5072/abc']
+    Hyrax::DOI::PersistentIdentifier.create!(scheme: 'doi', provider: 'datacite', value: '10.5072/abc',
+                                             origin: 'minted', state: 'draft')
+
+    expect(document['doi_state_ssi']).to eq 'draft'
+  end
+
   it 'leaves keys a schema loader already supplied' do
     indexer_class = Class.new(Hyrax::Indexers::PcdmObjectIndexer(IndexedDOIWork)) do
       include Hyrax::DOI::Indexers::DOIIndexer
@@ -64,6 +79,13 @@ RSpec.describe Hyrax::DOI::Indexers::DOIIndexer do
     work.doi_value = ['10.5072/abc']
     # The mixin runs first via super, so its value stands.
     expect(indexer_class.new(resource: work).to_solr['doi_ssim']).to eq ['10.5072/abc']
+  end
+
+  it 'needs no setup in the application' do
+    work.doi_value = ['10.5072/abc']
+    indexer = Class.new(Hyrax::Indexers::PcdmObjectIndexer(IndexedDOIWork))
+
+    expect(indexer.new(resource: work).to_solr['doi_ssim']).to eq ['10.5072/abc']
   end
 
   it 'is inert on a resource without the concern' do

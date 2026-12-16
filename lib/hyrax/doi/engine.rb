@@ -63,9 +63,16 @@ module Hyrax
         # Prepended, not included, so form_tabs_for and field_visible? reach Hyrax's
         # implementations through super. A plain helper include would replace each method
         # rather than wrap it, dropping Hyrax's own tabs and visibility checks.
-        { Hyrax::WorkFormHelper => Hyrax::DOI::WorkFormHelper }.each do |target, mod|
+        { Hyrax::WorkFormHelper => Hyrax::DOI::WorkFormHelper,
+          Hyrax::AttributesHelper => Hyrax::DOI::AttributesHelper }.each do |target, mod|
           target.prepend(mod) unless target.ancestors.include?(mod)
         end
+      end
+
+      config.to_prepare do
+        indexer = Hyrax::Indexers::PcdmObjectIndexer
+        mixin = Hyrax::DOI::Indexers::DOIIndexer
+        indexer.prepend(mixin) unless indexer.ancestors.include?(mixin)
       end
 
       config.after_initialize do

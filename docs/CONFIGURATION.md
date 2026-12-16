@@ -129,6 +129,23 @@ Hyrax::DOI.configure do |config|
 end
 ```
 
+## Showing the DOI on a work's page
+
+With flexible metadata off, the page displays the fields a work type's schema describes.
+`rails g hyrax:doi:add_to_work_type` adds that description. To add it by hand, put it before the
+concerns, which skip a field that is already declared:
+
+```ruby
+class Monograph < Hyrax::Work
+  include Hyrax::Schema(:doi) if Hyrax.config.work_include_metadata?
+  include Hyrax::DOI::DOIBehavior
+  include Hyrax::DOI::DataCiteDOIBehavior
+end
+```
+
+The DOI fields are indexed automatically. Works saved before the gem was installed need
+reindexing only if they already hold a DOI.
+
 ## Flexible metadata
 
 Under `HYRAX_FLEXIBLE=true` the DOI fields come from your m3 profile rather than from a

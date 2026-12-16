@@ -48,12 +48,83 @@ RSpec.describe Hyrax::DOI::AddToWorkTypeGenerator, type: :generator do
     end
   end
 
+  it 'declares the DOI field before the concern, so it is displayed on the show page' do
+    run_generator ['Monograph']
+
+    body = File.read(File.join(destination_root, model_path))
+    expect(body).to match(/include Hyrax::Schema\(:doi\) if Hyrax\.config\.work_include_metadata\?\n  include Hyrax::DOI::DOIBehavior\n/)
+  end
+
   describe 'the form' do
     it 'adds both concerns' do
       run_generator ['Monograph']
 
       expect(file(form_path)).to contain('include Hyrax::DOI::DOIFormBehavior')
       expect(file(form_path)).to contain('include Hyrax::DOI::DataCiteDOIFormBehavior')
+    end
+
+    it 'adds both concerns to a form built on PcdmObjectForm' do
+      write form_path, <<~RUBY
+        class MonographForm < Hyrax::Forms::PcdmObjectForm(Monograph)
+        end
+      RUBY
+      run_generator ['Monograph']
+
+      expect(file(form_path)).to contain('include Hyrax::DOI::DOIFormBehavior')
+      expect(file(form_path)).to contain('include Hyrax::DOI::DataCiteDOIFormBehavior')
+    end
+
+    it 'says so when it does not recognize the form' do
+      write form_path, "class MonographForm < SomeOtherForm\nend\n"
+
+      expect(run_generator(['Monograph'])).to match(/skip.*monograph_form\.rb/)
+    end
+  end
+
+  describe 'a work type that already has some of the lines' do
+    let(:doi_lines) { File.read(File.join(destination_root, model_path)).lines.map(&:strip).grep(/DOI|:doi/) }
+    let(:expected_lines) do
+      ['include Hyrax::Schema(:doi) if Hyrax.config.work_include_metadata?',
+       'include Hyrax::DOI::DOIBehavior',
+       'include Hyrax::DOI::DataCiteDOIBehavior']
+    end
+
+    it 'adds DataCite when it was declined the first time' do
+      write model_path, <<~RUBY
+        class Monograph < Hyrax::Work
+          include Hyrax::Schema(:doi) if Hyrax.config.work_include_metadata?
+          include Hyrax::DOI::DOIBehavior
+          include Hyrax::Schema(:basic_metadata)
+        end
+      RUBY
+      run_generator ['Monograph']
+
+      expect(doi_lines).to eq expected_lines
+    end
+
+    it 'puts the field definition ahead of concerns that were added without it' do
+      write model_path, <<~RUBY
+        class Monograph < Hyrax::Work
+          include Hyrax::Schema(:basic_metadata)
+          include Hyrax::DOI::DOIBehavior
+          include Hyrax::DOI::DataCiteDOIBehavior
+        end
+      RUBY
+      run_generator ['Monograph']
+
+      expect(doi_lines).to eq expected_lines
+    end
+
+    it 'keeps one field definition, ahead of the concerns, when the application added its own' do
+      write model_path, <<~RUBY
+        class Monograph < Hyrax::Work
+          include Hyrax::Schema(:basic_metadata)
+          include Hyrax::Schema(:doi)
+        end
+      RUBY
+      run_generator ['Monograph']
+
+      expect(doi_lines).to eq expected_lines
     end
   end
 
@@ -63,7 +134,7 @@ RSpec.describe Hyrax::DOI::AddToWorkTypeGenerator, type: :generator do
     run_generator ['Monograph']
 
     body = File.read(File.join(destination_root, model_path))
-    expect(body).to match(/class Monograph < Hyrax::Work\n  include Hyrax::DOI::DOIBehavior\n/)
+    expect(body).to match(/class Monograph < Hyrax::Work\n  include Hyrax::Schema\(:doi\).*\n  include Hyrax::DOI::DOIBehavior\n/)
   end
 
   it 'says so rather than failing when a work type has no form' do

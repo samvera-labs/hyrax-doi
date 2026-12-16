@@ -21,14 +21,19 @@ module Hyrax
       class_option :datacite, type: :boolean, default: true,
                               desc: 'Add DataCite behavior, which is what makes the work type mintable.'
 
+      # Comes before the concerns, which skip a field already declared and would otherwise
+      # declare it without the display settings the show page reads. With flexible metadata
+      # the profile supplies them.
+      SCHEMA = 'Hyrax::Schema(:doi) if Hyrax.config.work_include_metadata?'
+
       desc 'Add DOI support to given work type'
       def inject_into_model
-        inject_after(model_file, /class \S+ < Hyrax::Work\b.*\n/, concerns('Hyrax::DOI'), indent: '  ')
+        inject_after(model_file, /class \S+ < Hyrax::Work\b.*\n/, [SCHEMA, *concerns('Hyrax::DOI')], indent: '  ')
       end
 
       desc 'Add DOI support to given work type form'
       def inject_into_form
-        inject_after(form_file, /< Hyrax::Forms::ResourceForm\(\S+\)\s*\n/,
+        inject_after(form_file, /< Hyrax::Forms::(?:Resource|PcdmObject)Form\(\S+\)\s*\n/,
                      concerns('Hyrax::DOI', suffix: 'FormBehavior'), indent: '  ')
       end
 
@@ -50,10 +55,20 @@ module Hyrax
           return
         end
 
+        unless File.read(path).match?(anchor)
+          say_status :skip, "#{path} is not a class this generator recognizes", :yellow
+          return
+        end
+
+        # Lines already there are moved rather than repeated: including the schema twice, or
+        # after the concerns, declares the field twice and the class fails to load.
+        modules.each { |m| gsub_file path, existing_include(m), '', verbose: false }
         body = modules.map { |m| "#{indent}include #{m}\n" }.join
-        # force: false leaves an already-configured work type alone, so the generator can
-        # be re-run after adding --datacite.
         inject_into_file path, body, after: anchor, force: false
+      end
+
+      def existing_include(line)
+        /^[ \t]*include (?:::)?#{Regexp.escape(line.split(' if ').first)}(?![:\w]).*\n/
       end
 
       def model_file

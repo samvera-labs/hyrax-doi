@@ -38,6 +38,14 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
   forward only once the work is approved. This is read from the workflow as well as the work,
   because Hyrax announces a deposit before it saves the work as inactive.
 - **A findable DOI is hidden when its work stops being public**, whatever status the form has.
+- **A minted DOI appears on the work page without extra setup.** The gem indexes DOI fields for
+  every work type that has them, and `hyrax:doi:add_to_work_type` adds the field definition the
+  page reads when flexible metadata is off.
+- **A draft DOI is left out of the work page's DOI field.** The check needed the DOI's
+  state, which Hyrax does not pass to a field's renderer, so drafts were shown as links that do
+  not resolve.
+- **`hyrax:doi:add_to_work_type` recognizes forms built on `PcdmObjectForm`**, which Hyrax now
+  generates, and can be run again without repeating lines.
 - **Other identifiers in the same attribute are kept.** With `holds_doi_in :identifier`, minting
   replaced every value on the work with the DOI.
 - **A reserved DOI belongs to whoever reserved it.** Any depositor who knew one could enter it on

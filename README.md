@@ -41,7 +41,7 @@ reports is recorded separately, and the two legitimately differ:
 
 A findable DOI becomes `registered` if its work stops being public, or goes back for review.
 
-A draft DOI is reserved but does not resolve, so it is not shown on the show page.
+A draft DOI is reserved but does not resolve, so the DOI field is left off the work's page.
 
 ### Autofill from an existing DOI
 
