@@ -44,6 +44,12 @@ RSpec.describe Hyrax::DOI::DataCiteRegistrar, 'registering' do
                  body: { data: { id: '10.5072/abc', attributes: { state: } } }.to_json)
   end
 
+  def stub_current(state)
+    stub_request(:get, "#{base}/dois/10.5072/abc")
+      .to_return(status: 200,
+                 body: { data: { id: '10.5072/abc', attributes: { state: } } }.to_json)
+  end
+
   def event_sent
     body = WebMock::RequestRegistry.instance.requested_signatures.hash.keys
                                    .find { |sig| sig.method == :put }&.body
@@ -78,46 +84,67 @@ RSpec.describe Hyrax::DOI::DataCiteRegistrar, 'registering' do
   end
 
   describe 'the event sent for each intent' do
-    it 'sends no event for draft, leaving the DOI unpublished' do
+    def event_for(intent:, visibility:, from:, awaiting_approval: false)
+      work.doi_status_when_public = intent
+      work.visibility = visibility
+      work.state = Hyrax::ResourceStatus::INACTIVE if awaiting_approval
+      stub_current(from)
       stub_put
       registrar.register!(object: work)
-      expect(event_sent).to be_nil
+      event_sent
     end
 
-    context 'when the intent is registered' do
-      let(:status) { 'registered' }
-
-      it 'sends register' do
-        stub_put(state: 'registered')
-        registrar.register!(object: work)
-        expect(event_sent).to eq 'register'
+    {
+      'findable' => {
+        'open' => { 'draft' => 'publish', 'registered' => 'publish', 'findable' => nil },
+        'restricted' => { 'draft' => 'register', 'registered' => nil, 'findable' => 'hide' }
+      },
+      'registered' => {
+        'open' => { 'draft' => 'register', 'registered' => nil, 'findable' => 'hide' },
+        'restricted' => { 'draft' => 'register', 'registered' => nil, 'findable' => 'hide' }
+      },
+      'draft' => {
+        'open' => { 'draft' => nil, 'registered' => nil, 'findable' => nil },
+        'restricted' => { 'draft' => nil, 'registered' => nil, 'findable' => 'hide' }
+      },
+      nil => {
+        'open' => { 'draft' => nil, 'registered' => nil, 'findable' => nil },
+        'restricted' => { 'draft' => nil, 'registered' => nil, 'findable' => 'hide' }
+      }
+    }.each do |intent, visibilities|
+      visibilities.each do |visibility, transitions|
+        transitions.each do |from, event|
+          it "sends #{event || 'no event'} for a #{visibility} work asking for #{intent || 'nothing'} whose DOI is #{from}" do
+            expect(event_for(intent:, visibility:, from:)).to eq event
+          end
+        end
       end
     end
 
-    context 'when the intent is findable and the work is public' do
-      let(:status) { 'findable' }
+    %w[findable registered].each do |intent|
+      it "leaves a draft alone while a work asking for #{intent} awaits approval, since registering is permanent" do
+        expect(event_for(intent:, visibility: 'open', from: 'draft', awaiting_approval: true)).to be_nil
+      end
 
-      it 'sends publish' do
-        stub_put(state: 'findable')
-        registrar.register!(object: work)
-        expect(event_sent).to eq 'publish'
+      it "hides a findable DOI when a work asking for #{intent} goes back to awaiting approval" do
+        expect(event_for(intent:, visibility: 'open', from: 'findable', awaiting_approval: true)).to eq 'hide'
       end
     end
 
-    context 'when the intent is findable but the work is private' do
-      let(:status) { 'findable' }
-      let(:visibility) { 'restricted' }
+    it 'treats a DOI DataCite does not have yet as a draft' do
+      work.doi_status_when_public = 'findable'
+      stub_request(:get, "#{base}/dois/10.5072/abc").to_return(status: 404, body: '{}')
+      stub_put
+      registrar.register!(object: work)
 
-      it 'sends hide, leaving the DOI resolvable but unindexed' do
-        stub_put(state: 'registered')
-        registrar.register!(object: work)
-        expect(event_sent).to eq 'hide'
-      end
+      expect(event_sent).to eq 'publish'
     end
   end
 
   describe 'the result' do
     let(:status) { 'findable' }
+
+    before { stub_current('draft') }
 
     it 'reports the state DataCite gave back, not the state requested' do
       stub_put(state: 'registered')
@@ -169,6 +196,8 @@ RSpec.describe Hyrax::DOI::DataCiteRegistrar, 'registering' do
     it 'mints a draft first, then submits' do
       stub_request(:post, "#{base}/dois")
         .to_return(status: 201, body: { data: { id: '10.5072/new' } }.to_json)
+      stub_request(:get, "#{base}/dois/10.5072/new")
+        .to_return(status: 200, body: { data: { id: '10.5072/new', attributes: { state: 'draft' } } }.to_json)
       stub_request(:put, "#{base}/dois/10.5072/new")
         .to_return(status: 200, body: { data: { id: '10.5072/new', attributes: { state: 'draft' } } }.to_json)
 

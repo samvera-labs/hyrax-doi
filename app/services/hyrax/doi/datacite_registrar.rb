@@ -80,6 +80,14 @@ module Hyrax
         work.visibility == Hydra::AccessControls::AccessRight::VISIBILITY_TEXT_VALUE_PUBLIC
       end
 
+      def awaiting_approval?(work)
+        ApprovalStatus.new(work).awaiting?
+      end
+
+      def open?(work)
+        public?(work) && !awaiting_approval?(work)
+      end
+
       def client
         @client ||= Hyrax::DOI::DataCiteClient.new(username: credentials.username,
                                                    password: credentials.password,
@@ -88,19 +96,34 @@ module Hyrax
       end
 
       def submit_to_datacite(work, doi, serializer)
-        record = client.put_doi(doi, attributes: serializer.to_attributes, event: event_for(work))
+        record = client.put_doi(doi, attributes: serializer.to_attributes, event: event_for(work, doi))
         RegistrationResult.new(identifier: record.doi || doi, state: record.state,
                                changed: true, response: record.attributes)
       end
 
-      # The depositor's intent becomes one explicit state transition. A work intended to
-      # be findable but not yet public is hidden rather than published, so it resolves for
-      # anyone holding the DOI without being publicly indexed.
-      def event_for(work)
-        case work.doi_status_when_public
-        when 'findable' then public?(work) ? DataCiteClient::EVENTS[:publish] : DataCiteClient::EVENTS[:hide]
-        when 'registered' then DataCiteClient::EVENTS[:register]
+      # Chosen from the state DataCite reports, because it silently ignores an event the
+      # current state does not allow: `hide` does nothing to a draft, and `register` does
+      # nothing to a findable DOI.
+      #
+      # @return [String, nil] nil when the DOI is already where it belongs
+      def event_for(work, doi)
+        open = open?(work)
+        return if open && !requires_metadata?(work)
+
+        findable = open && work.doi_status_when_public == 'findable'
+        case client.get_doi(doi)&.state
+        when 'findable' then findable ? nil : DataCiteClient::EVENTS[:hide]
+        when 'registered' then findable ? DataCiteClient::EVENTS[:publish] : nil
+        else event_for_draft(work, findable)
         end
+      end
+
+      # Nothing moves a DOI back to draft, so it stays one until the work is approved.
+      def event_for_draft(work, findable)
+        return DataCiteClient::EVENTS[:publish] if findable
+        return if !requires_metadata?(work) || awaiting_approval?(work)
+
+        DataCiteClient::EVENTS[:register]
       end
 
       # Draft DOIs need no metadata; the other two states do.
