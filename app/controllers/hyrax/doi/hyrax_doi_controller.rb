@@ -2,7 +2,8 @@
 module Hyrax
   module DOI
     class HyraxDOIController < ApplicationController
-      before_action :check_deposit_authorization, only: %i[create_draft_doi autofill]
+      before_action :check_deposit_authorization, only: :autofill
+      before_action :check_reserve_authorization, only: :create_draft_doi
 
       # Reserves a DOI without submitting the deposit form, so a depositor can embed it in
       # the file they are about to upload.
@@ -12,7 +13,8 @@ module Hyrax
         doi = doi_registrar.mint_draft_doi
         # Recorded before any work exists to hold it, so an abandoned form leaves a row naming
         # the DOI rather than a DOI known only to DataCite.
-        identifier_recorder.record_reservation(value: doi)
+        identifier_recorder.record_reservation(value: doi, reserved_by: current_user.user_key,
+                                               reserved_for: work&.id&.to_s)
         render json: { doi: }, status: :created
       rescue Hyrax::DOI::DataCiteClient::Error => e
         render json: { error: e.message }, status: :bad_gateway
@@ -29,10 +31,38 @@ module Hyrax
 
       private
 
-      # Reserving a draft DOI needs deposit rights, not rights over any particular work:
-      # there is no work yet when the deposit form asks for one.
+      # A new deposit has no work to have rights over, so it needs only deposit rights.
+      def check_reserve_authorization
+        return check_deposit_authorization if params[:work_id].blank?
+
+        check_edit_authorization
+        return if performed? || Hyrax::DOI.config.minting_policy.updatable?(work)
+
+        render json: { error: 'This work type does not get DOIs.' }, status: :unprocessable_entity
+      end
+
       def check_deposit_authorization
         render json: { error: 'Not authorized.' }, status: :forbidden unless current_ability.can_create_any_work?
+      end
+
+      # Answers before the permission check: there is nothing to have permission over, and
+      # the client reads every response as JSON.
+      def check_edit_authorization
+        return render json: { error: "No work found for #{work_id}." }, status: :not_found if work.blank?
+
+        render json: { error: 'Not authorized.' }, status: :forbidden unless current_ability.can?(:edit, work)
+      end
+
+      def work
+        return @work if defined?(@work)
+
+        @work = work_id.present? ? Hyrax.query_service.find_by(id: work_id) : nil
+      rescue Valkyrie::Persistence::ObjectNotFoundError
+        @work = nil
+      end
+
+      def work_id
+        params[:work_id]
       end
 
       def doi_registrar

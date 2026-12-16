@@ -43,7 +43,7 @@ RSpec.describe Hyrax::DOI::MigrationsGenerator, type: :generator do
 
     body = File.read(migration)
     expect(body).to include('create_table :hyrax_doi_persistent_identifiers')
-    %w[resource_id scheme provider value state origin primary].each do |column|
+    %w[resource_id reserved_by reserved_for scheme provider value state origin primary].each do |column|
       expect(body).to include(column)
     end
   end

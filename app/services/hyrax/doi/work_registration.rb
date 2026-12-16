@@ -6,7 +6,7 @@ module Hyrax
     class WorkRegistration
       include Hyrax::Lockable
 
-      NOT_OURS = 'This DOI was not minted by this repository for this work, ' \
+      NOT_OURS = 'This DOI was not minted by this repository for this work, or is reserved by someone else, ' \
                  'so its metadata cannot be updated from here.'
 
       # @param resource_id [String]

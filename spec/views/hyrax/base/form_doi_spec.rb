@@ -33,6 +33,20 @@ RSpec.describe 'hyrax/base/_form_doi', type: :view do
   end
 
   describe 'a reserved DOI' do
+    it 'is reserved for nobody in particular on a new deposit' do
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(Capybara.string(rendered).find('[data-doi-draft-button]')['data-doi-url']).not_to include('work_id')
+    end
+
+    it 'is reserved for the work being edited, so nobody else can use it' do
+      form.define_singleton_method(:persisted?) { true }
+      form.define_singleton_method(:id) { 'work-1' }
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(Capybara.string(rendered).find('[data-doi-draft-button]')['data-doi-url']).to end_with('?work_id=work-1')
+    end
+
     it 'has somewhere of its own to appear, beside the button' do
       render partial: 'hyrax/base/form_doi', locals: { f: builder }
 

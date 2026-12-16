@@ -10,6 +10,11 @@ class CreateHyraxDOIPersistentIdentifiers < ActiveRecord::Migration<%= migration
       t.string :resource_id
       t.string :resource_type
 
+      # Who reserved it, as a user key, and the work they were editing if there was one.
+      # Only that work, or a new one that person deposits, may use the reservation.
+      t.string :reserved_by
+      t.string :reserved_for
+
       t.string :scheme, null: false
       t.string :provider, null: false
       t.string :value, null: false

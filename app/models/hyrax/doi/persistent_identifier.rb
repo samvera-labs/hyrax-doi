@@ -26,6 +26,12 @@ module Hyrax
       scope :minted, -> { where(origin: MINTED) }
       scope :external, -> { where(origin: EXTERNAL) }
       scope :unattached, -> { where(resource_id: nil) }
+      # A new deposit matches on its depositor, who is still the person depositing when the
+      # first save is announced, even for a deposit made on someone's behalf.
+      scope :reserved_for_use_by, lambda { |resource|
+        by_depositor = resource.depositor.present? ? where(reserved_for: nil, reserved_by: resource.depositor) : none
+        unattached.where(reserved_for: resource.id.to_s).or(unattached.merge(by_depositor))
+      }
 
       def self.primary_for(resource_id:, scheme:)
         for_resource(resource_id).with_scheme(scheme).order(primary: :desc, created_at: :asc).first
@@ -48,12 +54,12 @@ module Hyrax
       end
 
       ##
-      # As held_by, first attaching a reserved DOI the resource was saved with.
+      # As held_by, first attaching a reserved DOI the resource is entitled to.
       def self.claim_for(resource)
         dois = resource.try(:held_dois)
         return held_by(resource) if dois.blank?
 
-        reserved = unattached.with_scheme('doi').find_by(value: dois)
+        reserved = reserved_for_use_by(resource).with_scheme('doi').find_by(value: dois)
         reserved&.update!(resource_id: resource.id.to_s, resource_type: resource.class.name)
         held_by(resource)
       end

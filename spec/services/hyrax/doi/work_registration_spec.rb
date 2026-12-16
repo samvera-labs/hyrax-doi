@@ -220,10 +220,20 @@ RSpec.describe Hyrax::DOI::WorkRegistration do
     end
   end
 
+  it 'refuses a DOI someone else has reserved, and sends nothing' do
+    Hyrax.persister.save(resource: work.tap { |w| w.doi = ['10.5072/reserved'] })
+    reservation = record_for('10.5072/reserved', resource_id: nil)
+    reservation.update!(reserved_by: 'someone-else')
+
+    expect(registration.call.error_message).to match(/reserved by someone else/)
+    expect(a_request(:any, /#{base}/)).not_to have_been_made
+    expect(reservation.reload.resource_id).to be_nil
+  end
+
   it 'claims a reserved DOI the work was saved with' do
     work.doi = ['10.5072/reserved']
     Hyrax.persister.save(resource: work)
-    record_for('10.5072/reserved', resource_id: nil)
+    record_for('10.5072/reserved', resource_id: nil).update!(reserved_for: work.id.to_s)
     stub_submit(doi: '10.5072/reserved')
 
     expect(registration.call).to be_success

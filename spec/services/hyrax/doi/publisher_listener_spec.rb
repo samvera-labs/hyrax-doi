@@ -77,14 +77,14 @@ RSpec.describe Hyrax::DOI::PublisherListener do
 
     context 'when the work saved with a DOI reserved before it existed' do
       let(:work) do
-        Hyrax.persister.save(resource: DOIWork.new(title: ['Reserved'], doi: ['10.5072/reserved']))
+        Hyrax.persister.save(resource: DOIWork.new(title: ['Reserved'], depositor: 'owner', doi: ['10.5072/reserved']))
       end
 
       before do
         Hyrax::DOI::PersistentIdentifier.create!(resource_id: nil, resource_type: nil,
                                                  scheme: 'doi', provider: 'datacite',
                                                  value: '10.5072/reserved', state: 'draft',
-                                                 origin: 'minted', primary: true)
+                                                 reserved_by: 'owner', origin: 'minted', primary: true)
       end
 
       it 'claims the reservation for the work' do
@@ -99,6 +99,18 @@ RSpec.describe Hyrax::DOI::PublisherListener do
         listener.on_object_metadata_updated(object: work)
 
         expect(Hyrax::DOI::SyncDOIJob).to have_received(:perform_later).with(work.id.to_s)
+      end
+
+      it 'keeps the reservation for its owner when someone else enters the DOI first' do
+        theirs = Hyrax.persister.save(
+          resource: DOIWork.new(title: ['Taken'], depositor: 'someone-else', doi: ['10.5072/reserved'])
+        )
+
+        listener.on_object_metadata_updated(object: theirs)
+        expect(Hyrax::DOI::SyncDOIJob).not_to have_received(:perform_later)
+
+        listener.on_object_metadata_updated(object: work)
+        expect(work.doi_record).to have_attributes(resource_id: work.id.to_s, origin: 'minted')
       end
 
       it 'does not claim a reservation for a work holding a different DOI' do

@@ -75,6 +75,55 @@ RSpec.describe Hyrax::DOI::HyraxDOIController, type: :controller do
       expect(record).to be_present
       expect(record.state).to eq 'draft'
       expect(record.resource_id).to be_nil
+      expect(record).to have_attributes(reserved_by: user.user_key, reserved_for: nil)
+    end
+
+    describe 'from the edit form of a work' do
+      let(:work) { Hyrax.persister.save(resource: DOIWork.new(title: ['Being edited'])) }
+
+      before do
+        stub_request(:post, "#{base}/dois")
+          .to_return(status: 201, body: { data: { id: '10.5072/new-draft' } }.to_json)
+      end
+
+      it 'reserves the DOI for that work' do
+        allow(controller.current_ability).to receive(:can?).with(:edit, anything).and_return(true)
+
+        post :create_draft_doi, params: { work_id: work.id }, format: :json
+
+        expect(Hyrax::DOI::PersistentIdentifier.find_by(value: '10.5072/new-draft').reserved_for).to eq work.id.to_s
+      end
+
+      it 'refuses a work type that cannot register a DOI, without creating a DOI' do
+        plain = valkyrie_create(:hyrax_work, title: ['No DOIs here'])
+        allow(controller.current_ability).to receive(:can?).with(:edit, anything).and_return(true)
+
+        post :create_draft_doi, params: { work_id: plain.id }, format: :json
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(a_request(:post, "#{base}/dois")).not_to have_been_made
+      end
+
+      it 'refuses a work type the policy excludes, without creating a DOI' do
+        allow(controller.current_ability).to receive(:can?).with(:edit, anything).and_return(true)
+        Hyrax::DOI.configure do |config|
+          config.minting_policy = Hyrax::DOI::MintingPolicy.new(work_types: ['SomethingElse'])
+        end
+
+        post :create_draft_doi, params: { work_id: work.id }, format: :json
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(a_request(:post, "#{base}/dois")).not_to have_been_made
+      end
+
+      it 'refuses a user who cannot edit it, without creating a DOI' do
+        allow(controller.current_ability).to receive(:can?).with(:edit, anything).and_return(false)
+
+        post :create_draft_doi, params: { work_id: work.id }, format: :json
+
+        expect(response).to have_http_status(:forbidden)
+        expect(a_request(:post, "#{base}/dois")).not_to have_been_made
+      end
     end
   end
 

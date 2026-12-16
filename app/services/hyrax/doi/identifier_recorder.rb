@@ -38,9 +38,12 @@ module Hyrax
       # unattached until a save claims it, so an abandoned form leaves a record of it
       # rather than an orphan known only to DataCite.
       #
+      # @param reserved_by [String] user key of whoever reserved it
+      # @param reserved_for [String, nil] id of the work being edited, when there is one
       # @return [Hyrax::DOI::PersistentIdentifier]
-      def record_reservation(value:, state: 'draft')
+      def record_reservation(value:, reserved_by:, reserved_for: nil, state: 'draft')
         write(resource: nil, value:, origin: PersistentIdentifier::MINTED, state:)
+          .tap { |record| record.update!(reserved_by:, reserved_for:) }
       end
 
       private

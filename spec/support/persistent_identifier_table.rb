@@ -13,6 +13,8 @@ RSpec.configure do |config|
     connection.create_table :hyrax_doi_persistent_identifiers do |t|
       t.string :resource_id
       t.string :resource_type
+      t.string :reserved_by
+      t.string :reserved_for
       t.string :scheme, null: false
       t.string :provider, null: false
       t.string :value, null: false

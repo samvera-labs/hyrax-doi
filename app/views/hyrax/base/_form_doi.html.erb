@@ -158,7 +158,7 @@
                             class="btn btn-outline-secondary btn-sm"
                             data-doi-draft-button
                             <%= 'disabled' if reserved_value %>
-                            data-doi-url="<%= hyrax_doi.create_draft_doi_path %>"
+                            data-doi-url="<%= hyrax_doi.create_draft_doi_path(work_id: (f.object.id if f.object.persisted?)) %>"
                             data-doi-working="<%= t('hyrax.doi.form.draft.working') %>"
                             data-doi-error="<%= t('hyrax.doi.form.draft.error') %>">
                       <%= t('hyrax.doi.form.draft.label') %>

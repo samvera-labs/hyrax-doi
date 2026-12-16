@@ -50,16 +50,16 @@ RSpec.describe Hyrax::DOI::IdentifierRecorder do
   describe '#record_reservation' do
     it 'records a draft that has no work yet' do
       record = described_class.new(scheme: 'doi', provider: 'datacite')
-                              .record_reservation(value: '10.5072/reserved')
+                              .record_reservation(value: '10.5072/reserved', reserved_by: 'owner', reserved_for: 'work-9')
 
-      expect(record.resource_id).to be_nil
+      expect(record).to have_attributes(resource_id: nil, reserved_by: 'owner', reserved_for: 'work-9')
       expect(record.state).to eq 'draft'
       expect(Hyrax::DOI::PersistentIdentifier.unattached).to include(record)
     end
 
     it 'attaches the reservation to the work that ends up using it' do
       recorder = described_class.new(scheme: 'doi', provider: 'datacite')
-      recorder.record_reservation(value: '10.5072/reserved')
+      recorder.record_reservation(value: '10.5072/reserved', reserved_by: 'owner')
       recorder.record_minted(resource: work, value: '10.5072/reserved', state: 'draft')
 
       expect(Hyrax::DOI::PersistentIdentifier.where(value: '10.5072/reserved').count).to eq 1
