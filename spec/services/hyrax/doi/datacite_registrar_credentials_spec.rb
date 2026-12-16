@@ -39,7 +39,8 @@ RSpec.describe Hyrax::DOI::DataCiteRegistrar, 'credentials' do
 
   describe '#ping' do
     let(:heartbeat) { 'https://api.test.datacite.org/heartbeat' }
-    let(:authenticated) { %r{\Ahttps://api\.test\.datacite\.org/dois} }
+    let(:authenticated) { 'https://mds.test.datacite.org/doi' }
+    let(:prefixes) { %r{\Ahttps://api\.test\.datacite\.org/client-prefixes} }
 
     def stub_reachable
       stub_request(:get, heartbeat).to_return(status: 200, body: 'OK')
@@ -47,7 +48,8 @@ RSpec.describe Hyrax::DOI::DataCiteRegistrar, 'credentials' do
 
     it 'succeeds when DataCite is reachable and the credentials work' do
       stub_reachable
-      stub_request(:get, authenticated).to_return(status: 200, body: '{"data":[]}')
+      stub_request(:head, authenticated).to_return(status: 200)
+      stub_request(:get, prefixes).to_return(status: 200, body: '{"data":[{"id":"assigned"}]}')
 
       expect(described_class.new(credentials:).ping).to be_success
     end
@@ -64,7 +66,7 @@ RSpec.describe Hyrax::DOI::DataCiteRegistrar, 'credentials' do
     # report success for a wrong password.
     it 'reports a failure when the credentials are rejected' do
       stub_reachable
-      stub_request(:get, authenticated).to_return(status: 401, body: '{}')
+      stub_request(:head, authenticated).to_return(status: 401)
 
       result = described_class.new(credentials:).ping
       expect(result).not_to be_success
@@ -76,10 +78,20 @@ RSpec.describe Hyrax::DOI::DataCiteRegistrar, 'credentials' do
       unreachable = described_class.new(credentials:).ping
 
       stub_reachable
-      stub_request(:get, authenticated).to_return(status: 401, body: '{}')
+      stub_request(:head, authenticated).to_return(status: 401)
       rejected = described_class.new(credentials:).ping
 
       expect(unreachable.message).not_to eq rejected.message
+    end
+
+    it 'reports a prefix the account does not have' do
+      stub_reachable
+      stub_request(:head, authenticated).to_return(status: 200)
+      stub_request(:get, prefixes).to_return(status: 200, body: '{"data":[]}')
+
+      result = described_class.new(credentials:).ping
+      expect(result).not_to be_success
+      expect(result.message).to match(/prefix 10\.5072/)
     end
 
     it 'reports incomplete credentials without calling out' do
@@ -92,7 +104,9 @@ RSpec.describe Hyrax::DOI::DataCiteRegistrar, 'credentials' do
 
     it 'uses the production host when configured for production' do
       stub_request(:get, 'https://api.datacite.org/heartbeat').to_return(status: 200, body: 'OK')
-      stub_request(:get, %r{\Ahttps://api\.datacite\.org/dois}).to_return(status: 200, body: '{"data":[]}')
+      stub_request(:head, 'https://mds.datacite.org/doi').to_return(status: 200)
+      stub_request(:get, %r{\Ahttps://api\.datacite\.org/client-prefixes})
+        .to_return(status: 200, body: '{"data":[{"id":"assigned"}]}')
       production = credentials.with(mode: 'production')
 
       expect(described_class.new(credentials: production).ping).to be_success

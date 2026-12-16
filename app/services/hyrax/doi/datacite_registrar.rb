@@ -28,15 +28,18 @@ module Hyrax
         super(builder: builder || Hyrax::Identifier::Builder.new(prefix: @credentials.prefix))
       end
 
-      # Checks reachability first so an outage and a bad password produce different
-      # messages: an operator can act on the difference.
+      # Checks in this order so an outage, a bad password and a wrong prefix each produce
+      # their own message: an operator can act on the difference.
       def ping
         return PingResult.new(success: false, message: 'DataCite credentials are incomplete.') unless credentials.complete?
 
         reachable = client.heartbeat
         return reachable if reachable.failure?
 
-        client.verify_credentials
+        accepted = client.verify_credentials
+        return accepted if accepted.failure?
+
+        client.verify_prefix
       end
 
       ##

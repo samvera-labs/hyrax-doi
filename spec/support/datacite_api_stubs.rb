@@ -17,8 +17,10 @@ RSpec.configure do |config|
 
     stub_request(:get, URI.join(base, 'heartbeat')).to_return(status: 200, body: 'OK')
 
-    stub_request(:get, /#{Regexp.quote(URI.join(base, 'dois').to_s)}\?/)
-      .to_return(status: 200, body: { data: [] }.to_json)
+    stub_request(:head, URI.join(Hyrax::DOI::DataCiteClient::TEST_MDS_URL, 'doi')).to_return(status: 204)
+
+    stub_request(:get, /#{Regexp.quote(URI.join(base, 'client-prefixes').to_s)}\?/)
+      .to_return(status: 200, body: { data: [{ id: 'assigned', type: 'client-prefixes' }] }.to_json)
 
     # Minting a draft: only the prefix is sent, and DataCite assigns the suffix.
     stub_request(:post, URI.join(base, 'dois'))

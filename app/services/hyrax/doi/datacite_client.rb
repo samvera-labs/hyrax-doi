@@ -7,6 +7,9 @@ module Hyrax
       TEST_BASE_URL = 'https://api.test.datacite.org/'
       PRODUCTION_BASE_URL = 'https://api.datacite.org/'
 
+      TEST_MDS_URL = 'https://mds.test.datacite.org/'
+      PRODUCTION_MDS_URL = 'https://mds.datacite.org/'
+
       JSON_API_TYPE = 'application/vnd.api+json'
 
       # DataCite moves a DOI between states by an explicit `event` rather than by side
@@ -27,24 +30,34 @@ module Hyrax
       # asking, so this says nothing about whether the credentials work.
       def heartbeat
         response = connection.get('heartbeat')
-        if response.status == 200
-          PingResult.new(success: true, message: 'DataCite is reachable.')
-        else
-          PingResult.new(success: false, message: "DataCite returned #{response.status}.")
+        return PingResult.new(success: true, message: 'DataCite is reachable.') if response.status == 200
+
+        PingResult.new(success: false, message: "DataCite returned #{response.status}.")
+      rescue Faraday::Error => e
+        PingResult.new(success: false, message: "Could not reach DataCite: #{e.message}")
+      end
+
+      # Asks the older MDS API, because the REST API answers 200 to a read whoever is
+      # asking and so cannot reveal a wrong password.
+      def verify_credentials
+        response = build_connection(mds_url).head('doi')
+        case response.status
+        when 200, 204 then PingResult.new(success: true, message: 'DataCite accepted these credentials.')
+        when 401, 403 then PingResult.new(success: false, message: 'DataCite rejected these credentials.')
+        else PingResult.new(success: false, message: "DataCite returned #{response.status}.")
         end
       rescue Faraday::Error => e
         PingResult.new(success: false, message: "Could not reach DataCite: #{e.message}")
       end
 
-      # Do these credentials work? Lists a single DOI, the cheapest authenticated read
-      # available: it mints nothing and consumes no quota.
-      def verify_credentials
-        response = connection.get('dois', 'page[size]' => 1)
-        case response.status
-        when 200 then PingResult.new(success: true, message: 'DataCite accepted these credentials.')
-        when 401, 403 then PingResult.new(success: false, message: 'DataCite rejected these credentials.')
-        else PingResult.new(success: false, message: "DataCite returned #{response.status}.")
-        end
+      def verify_prefix
+        response = connection.get('client-prefixes', 'client-id' => username.to_s.downcase, 'prefix-id' => prefix)
+        return PingResult.new(success: false, message: "DataCite returned #{response.status}.") unless response.status == 200
+
+        assigned = JSON.parse(response.body.presence || '{}')['data'].present?
+        return PingResult.new(success: true, message: 'DataCite accepted these credentials and prefix.') if assigned
+
+        PingResult.new(success: false, message: "The prefix #{prefix} is not assigned to this DataCite account.")
       rescue Faraday::Error => e
         PingResult.new(success: false, message: "Could not reach DataCite: #{e.message}")
       end
@@ -133,14 +146,26 @@ module Hyrax
       # Memoized: a new connection per call rebuilds the middleware stack and forfeits
       # keep-alive, and a work update can make several requests.
       def connection
-        @connection ||= Faraday.new(url: base_url, headers: { 'Content-Type' => JSON_API_TYPE }) do |c|
+        @connection ||= build_connection(base_url)
+      end
+
+      def build_connection(url)
+        Faraday.new(url:, headers: { 'Content-Type' => JSON_API_TYPE }) do |c|
           c.request(:authorization, :basic, username, password)
           c.adapter(Faraday.default_adapter)
         end
       end
 
+      def production?
+        mode&.to_sym == :production
+      end
+
       def base_url
-        mode&.to_sym == :production ? PRODUCTION_BASE_URL : TEST_BASE_URL
+        production? ? PRODUCTION_BASE_URL : TEST_BASE_URL
+      end
+
+      def mds_url
+        production? ? PRODUCTION_MDS_URL : TEST_MDS_URL
       end
     end
   end

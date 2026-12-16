@@ -97,6 +97,70 @@ RSpec.describe Hyrax::DOI::DataCiteClient, 'REST v2' do
     end
   end
 
+  describe '#verify_credentials' do
+    let(:mds) { 'https://mds.test.datacite.org/doi' }
+
+    # DataCite's REST DOI list answers 200 to anyone, so it cannot tell a wrong password.
+    before { stub_request(:get, %r{#{base}/dois}).to_return(status: 200, body: { data: [] }.to_json) }
+
+    it 'rejects credentials DataCite does not recognize' do
+      stub_request(:head, mds).to_return(status: 401)
+
+      result = client.verify_credentials
+      expect(result).to be_failure
+      expect(result.message).to match(/rejected these credentials/)
+    end
+
+    [200, 204].each do |status|
+      it "accepts credentials when DataCite answers #{status}" do
+        stub_request(:head, mds).with(basic_auth: %w[REPO.TEST secret]).to_return(status:)
+
+        expect(client.verify_credentials).to be_success
+      end
+    end
+
+    it 'reports an outage as an outage, not as bad credentials' do
+      stub_request(:head, mds).to_timeout
+
+      expect(client.verify_credentials.message).to match(/Could not reach DataCite/)
+    end
+
+    it 'checks production credentials against the production host' do
+      request = stub_request(:head, 'https://mds.datacite.org/doi').to_return(status: 200)
+
+      described_class.new(username: 'u', password: 'p', prefix: '10.5072', mode: :production).verify_credentials
+      expect(request).to have_been_requested
+    end
+  end
+
+  describe '#verify_prefix' do
+    def stub_prefixes(data)
+      stub_request(:get, "#{base}/client-prefixes")
+        .with(query: { 'client-id' => 'repo.test', 'prefix-id' => '10.5072' })
+        .to_return(status: 200, body: { data: }.to_json)
+    end
+
+    it 'accepts a prefix assigned to the account' do
+      stub_prefixes([{ id: 'some-uuid', type: 'client-prefixes' }])
+
+      expect(client.verify_prefix).to be_success
+    end
+
+    it 'names a prefix the account does not have' do
+      stub_prefixes([])
+
+      result = client.verify_prefix
+      expect(result).to be_failure
+      expect(result.message).to include('10.5072')
+    end
+
+    it 'does not call the prefix wrong when DataCite could not answer' do
+      stub_request(:get, %r{#{base}/client-prefixes}).to_return(status: 503)
+
+      expect(client.verify_prefix.message).to match(/503/)
+    end
+  end
+
   describe 'the legacy MDS API' do
     it 'is gone' do
       %i[put_metadata delete_metadata get_metadata get_url register_url delete_draft_doi].each do |method|
