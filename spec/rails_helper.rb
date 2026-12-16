@@ -12,9 +12,8 @@ Rails.application.routes.default_url_options[:host] = 'www.example.com'
 # Mounted for the whole suite, not per spec type: the views build their URLs from the mount
 # point, so a suite where only feature specs mount the engine cannot catch a view pointing at
 # a path the host does not serve.
-Rails.application.routes.send(:eval_block, proc {
-  mount Hyrax::DOI::Engine, at: '/doi', as: 'hyrax_doi'
-})
+Rails.application.routes.append { mount Hyrax::DOI::Engine, at: '/doi', as: 'hyrax_doi' }
+Rails.application.reload_routes!
 
 # Add additional requires below this line. Rails is not loaded until this point!
 # For testing generators
@@ -42,14 +41,7 @@ end
 RSpec.configure do |config|
   config.expose_dsl_globally = true
 
-  # rspec-rails renamed fixture_path to fixture_paths in 7. The dassie test app is still
-  # on Rails 6.1 with the older gem, so support both.
-  fixtures = Rails.root.join('spec', 'fixtures')
-  if config.respond_to?(:fixture_paths=)
-    config.fixture_paths = [fixtures]
-  else
-    config.fixture_path = fixtures
-  end
+  config.fixture_paths = [Rails.root.join('spec', 'fixtures')]
 
   # If you're not using ActiveRecord, or you'd prefer not to run each of your
   # examples within a transaction, remove the following line or assign false

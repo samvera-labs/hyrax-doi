@@ -43,8 +43,7 @@ with `VALKYRIE_TRANSITION=true`, which swaps in Hyrax's Freyja adapter — reads
 Wings, writes come back as Valkyrie. That is the shape of an application partway through
 migrating off ActiveFedora, and it is a supported configuration: **Wings may be loaded, but
 works must be Valkyrie resources.** A work still persisted as an ActiveFedora object cannot
-carry a Valkyrie attribute. Note dassie runs Rails 6.1 where the others run 7.2, so it also
-catches gem-version assumptions the other three miss.
+carry a Valkyrie attribute.
 
 Allinson mounts the **same `.koppie` app directory** as koppie — it is koppie with flex
 enabled, not a separate app. It has its own `Gemfile.allinson` purely so it gets its own
