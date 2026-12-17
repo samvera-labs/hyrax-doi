@@ -85,33 +85,4 @@ RSpec.configure do |config|
   else
     config.include Devise::TestHelpers, type: :controller
   end
-
-  # Configuration for feature tests
-  config.include Features::SessionHelpers, type: :feature
-  config.include Warden::Test::Helpers, type: :feature
-  config.after(:each, type: :feature) do
-    Warden.test_reset!
-    Capybara.reset_sessions!
-    page.driver.reset!
-  end
-  config.before(:all, type: :feature) do
-    # Assets take a long time to compile. This causes two problems:
-    # 1) the profile will show the first feature test taking much longer than it
-    #    normally would.
-    # 2) The first feature test will trigger rack-timeout
-    #
-    # Precompile the assets to prevent these issues.
-    visit "/assets/application.css"
-    visit "/assets/application.js"
-  end
-  config.around(:each, type: :feature) do |example|
-    # Ensure the datacite registrar is configured for feature tests
-    original_registrars = Hyrax.config.identifier_registrars
-    Hyrax.config.identifier_registrars = { datacite: Hyrax::DOI::DataCiteRegistrar }
-
-    example.run
-
-    # Restore original registrars
-    Hyrax.config.identifier_registrars = original_registrars
-  end
 end

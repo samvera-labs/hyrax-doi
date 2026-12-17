@@ -334,10 +334,10 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
   One spec stays tagged: `add_to_work_type_generator_spec`, which drives the generator
   against a host `GenericWork`. The generators are rewritten for Valkyrie along with it.
 
-  The shared examples that ship for adopters were rewritten too. `a DOI-enabled model` was
-  asserting ActiveModel validations and `work.to_solr`, neither of which a Valkyrie
-  resource has; it now checks the attribute and registrar contract, and the suite runs it
-  so it cannot drift again.
+  `a DOI-enabled model`, one of the shared examples that ship for adopters, was asserting
+  ActiveModel validations and `work.to_solr`, neither of which a Valkyrie resource has; it
+  now checks the attribute and registrar contract, and the suite runs it so it cannot drift
+  again.
 
 ### Removed
 
@@ -373,6 +373,12 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
   current Chrome. The test apps' `chrome` service is used instead.
 - The `simplecov` version pin (`0.17.1`), which existed to work around a long-since-resolved
   cc-test-reporter issue.
+- The shared examples `a DOI-enabled presenter`, `a DataCite DOI-enabled presenter`, and
+  `a DataCite DOI-enabled model`. They asserted the ActiveFedora-era contract (a full
+  resolver URL from `doi`, a status computed from visibility, `to_solr`, an inclusion
+  validation), so they failed against any current work type.
+- The engine's unused `application.js`, `application.css`, and asset manifest. The DOI tab
+  loads `hyrax/doi/doi_form.js` and `hyrax/doi/doi_form.css` directly.
 
 ## [0.3.0]
 
