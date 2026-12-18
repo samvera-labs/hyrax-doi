@@ -6,6 +6,16 @@ RSpec.describe Hyrax::DOI::Engine do
     expect(Hyrax::Work.ancestors).to include(Hyrax::DOI::DOIBehavior, Hyrax::DOI::DataCiteDOIBehavior)
   end
 
+  it "gives the application's SolrDocument the DOI fields" do
+    expect(SolrDocument.ancestors)
+      .to include(Hyrax::DOI::SolrDocument::DOIBehavior, Hyrax::DOI::SolrDocument::DataCiteDOIBehavior)
+  end
+
+  it "gives Hyrax's work page presenter the DOI readers" do
+    expect(Hyrax::WorkShowPresenter.ancestors)
+      .to include(Hyrax::DOI::DOIPresenterBehavior, Hyrax::DOI::DataCiteDOIPresenterBehavior)
+  end
+
   describe '.register_registrar' do
     def registering(registrars)
       config = Struct.new(:identifier_registrars).new(registrars)

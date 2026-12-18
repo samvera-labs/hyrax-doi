@@ -66,6 +66,18 @@ module Hyrax
         Hyrax::DOI::Engine.include_once(Hyrax::Work, Hyrax::DOI::DOIBehavior, Hyrax::DOI::DataCiteDOIBehavior)
       end
 
+      # SolrDocument is the application's own class, so it is looked up rather than named.
+      # The presenter reads the DOI fields from it.
+      config.to_prepare do
+        solr_document = 'SolrDocument'.safe_constantize
+        if solr_document
+          Hyrax::DOI::Engine.include_once(solr_document, Hyrax::DOI::SolrDocument::DOIBehavior,
+                                          Hyrax::DOI::SolrDocument::DataCiteDOIBehavior)
+        end
+        Hyrax::DOI::Engine.include_once(Hyrax::WorkShowPresenter,
+                                        Hyrax::DOI::DOIPresenterBehavior, Hyrax::DOI::DataCiteDOIPresenterBehavior)
+      end
+
       # Hyrax 5.3.0 keeps no list of profile validators, so there the gem prepends onto
       # the service instead.
       def self.register_profile_validator(hyrax_config: Hyrax.config, service: Hyrax::FlexibleSchemaValidatorService)
@@ -112,14 +124,15 @@ module Hyrax
                                         Hyrax::DOI::DOIFormBehavior, Hyrax::DOI::DataCiteDOIFormBehavior)
       end
 
-      # Contributes the DOI tab to Hyrax's form helper. Wired here
+      # Contributes the DOI tab and its display rules to Hyrax's helper seams. Wired here
       # rather than left to the install generator: a host that skips the generator would
       # otherwise get a working registrar with no UI reaching it.
       config.to_prepare do
-        # Prepended, not included, so form_tabs_for reaches Hyrax's implementation
-        # through super. A plain helper include would replace the method rather than wrap
-        # it, dropping Hyrax's own tabs.
-        { Hyrax::WorkFormHelper => Hyrax::DOI::WorkFormHelper }.each do |target, mod|
+        # Prepended, not included, so form_tabs_for and field_visible? reach Hyrax's
+        # implementations through super. A plain helper include would replace each method
+        # rather than wrap it, dropping Hyrax's own tabs and visibility checks.
+        { Hyrax::WorkFormHelper => Hyrax::DOI::WorkFormHelper,
+          Hyrax::AttributesHelper => Hyrax::DOI::AttributesHelper }.each do |target, mod|
           target.prepend(mod) unless target.ancestors.include?(mod)
         end
       end
