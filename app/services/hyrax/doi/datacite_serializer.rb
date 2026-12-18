@@ -50,7 +50,7 @@ module Hyrax
           creators:,
           publisher:,
           publicationYear: publication_year,
-          types: { resourceTypeGeneral: resource_type_general }.compact_blank,
+          types: DataCiteResourceTypes.types_for(resource_type_general),
           descriptions:,
           subjects:,
           url:
@@ -73,9 +73,8 @@ module Hyrax
 
       def creators
         extracted = extractor_for(:creator)&.call(work)
-        return Array.wrap(extracted) if extracted.present?
-
-        values_for('creators').map { |name| { name: name.to_s } }
+        names = extracted.present? ? Array.wrap(extracted) : values_for('creators')
+        names.map { |name| name.is_a?(Hash) ? name : { name: name.to_s } }
       end
 
       def publisher

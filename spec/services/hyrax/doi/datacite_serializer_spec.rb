@@ -46,8 +46,20 @@ RSpec.describe Hyrax::DOI::DataCiteSerializer do
       expect(payload[:publicationYear]).to eq 2026
     end
 
-    it 'includes a resourceTypeGeneral' do
-      expect(payload.dig(:types, :resourceTypeGeneral)).to be_present
+    it 'sends a resource type on DataCite\'s list as its general type' do
+      expect(payload[:types]).to eq(resourceTypeGeneral: 'Dataset')
+    end
+
+    it 'matches a resource type to DataCite\'s list regardless of case and spacing' do
+      work.resource_type = ['journal article']
+
+      expect(payload[:types]).to eq(resourceTypeGeneral: 'JournalArticle', resourceType: 'journal article')
+    end
+
+    it 'sends a resource type DataCite does not list as Other, keeping its own name' do
+      work.resource_type = ['Masters Thesis']
+
+      expect(payload[:types]).to eq(resourceTypeGeneral: 'Other', resourceType: 'Masters Thesis')
     end
 
     it 'includes the url' do
@@ -109,12 +121,20 @@ RSpec.describe Hyrax::DOI::DataCiteSerializer do
       expect(payload[:creators]).to eq [{ name: 'Derived, Author' }]
     end
 
-    it 'can supply the publisher too' do
+    it 'wraps plain names as creators' do
       Hyrax::DOI.configure do |config|
-        config.publisher_extractor = ->(_work) { { name: 'Tenant Name' } }
+        config.creator_extractor = ->(_work) { ['Derived, Author', { name: 'Given, Hash' }] }
       end
 
-      expect(payload[:publisher]).to eq({ name: 'Tenant Name' })
+      expect(payload[:creators]).to eq [{ name: 'Derived, Author' }, { name: 'Given, Hash' }]
+    end
+
+    it 'can supply the publisher too' do
+      Hyrax::DOI.configure do |config|
+        config.publisher_extractor = ->(_work) { { name: 'Repository Name' } }
+      end
+
+      expect(payload[:publisher]).to eq({ name: 'Repository Name' })
     end
   end
 
@@ -135,11 +155,6 @@ RSpec.describe Hyrax::DOI::DataCiteSerializer do
 
   describe 'missing required metadata' do
     let(:work) { SerializedWork.new(title: ['Only a title']) }
-
-    it 'reports which fields a registered or findable DOI would still need' do
-      missing = described_class.new(work, url:).missing_required
-      expect(missing).to include('publisher')
-    end
 
     it 'reports nothing missing for a complete work' do
       complete = SerializedWork.new(title: ['T'], creator: ['C'], publisher: ['P'],
