@@ -10,21 +10,16 @@
 RSpec.shared_examples "a DOI-enabled model" do
   subject { work }
 
-  it 'carries a doi attribute' do
-    expect(subject).to respond_to(:doi)
+  it 'stores a DOI in the attribute it names, and reads it back through doi_value' do
+    subject.doi_value = ['10.5072/shared-example']
+
+    expect(Array(subject.public_send(subject.class.doi_attribute))).to eq ['10.5072/shared-example']
+    expect(subject.doi_value).to eq ['10.5072/shared-example']
   end
 
-  it 'reads its DOI through doi_value regardless of which attribute holds it' do
-    expect(subject.doi_value).to be_an(Array)
-  end
-
-  # Naming a registrar is what makes a work type mintable -- the minting policy treats a
-  # work with none as ineligible, whatever its metadata says.
-  it 'names a registrar, or none' do
-    expect(subject.doi_registrar).to be_a(String).or be_nil
-  end
-
-  it 'offers registrar options as a hash' do
-    expect(subject.doi_registrar_opts).to be_a Hash
+  # Naming a registrar Hyrax knows is what makes a work type mintable: the minting policy
+  # treats a work with none as ineligible, whatever its metadata says.
+  it 'names a registrar Hyrax knows' do
+    expect(Hyrax.config.identifier_registrars).to have_key(subject.doi_registrar.to_s.to_sym)
   end
 end

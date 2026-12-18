@@ -29,7 +29,7 @@ RSpec.describe Hyrax::DOI::FlexibleSchemaValidators::DOIValidator do
     it 'warns without erroring' do
       validator.validate!
       expect(errors).to be_empty
-      expect(warnings.join).to match(/doi/i)
+      expect(warnings).to eq [I18n.t('hyrax.doi.flexible_schema_validators.doi_validator.warnings.property_missing')]
     end
   end
 
@@ -53,7 +53,7 @@ RSpec.describe Hyrax::DOI::FlexibleSchemaValidators::DOIValidator do
     it 'warns that it will not render on the show page' do
       validator.validate!
       expect(errors).to be_empty
-      expect(warnings.join).to match(/view|show page/i)
+      expect(warnings).to eq [I18n.t('hyrax.doi.flexible_schema_validators.doi_validator.warnings.no_view_block')]
     end
   end
 
@@ -64,15 +64,18 @@ RSpec.describe Hyrax::DOI::FlexibleSchemaValidators::DOIValidator do
 
     it 'warns that the property is unreachable' do
       validator.validate!
-      expect(warnings.join).to match(/available_on/i)
+      expect(warnings).to eq [I18n.t('hyrax.doi.flexible_schema_validators.doi_validator.warnings.unreachable_available_on')]
     end
   end
 
   describe 'with a nil profile' do
     let(:profile) { nil }
 
-    it 'does not raise' do
-      expect { validator.validate! }.not_to raise_error
+    it 'warns that the property is missing, without erroring' do
+      validator.validate!
+
+      expect(errors).to be_empty
+      expect(warnings).to eq [I18n.t('hyrax.doi.flexible_schema_validators.doi_validator.warnings.property_missing')]
     end
   end
 end

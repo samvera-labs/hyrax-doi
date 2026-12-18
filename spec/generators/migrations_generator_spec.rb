@@ -44,13 +44,13 @@ RSpec.describe Hyrax::DOI::MigrationsGenerator, type: :generator do
     body = File.read(migration)
     expect(body).to include('create_table :hyrax_doi_persistent_identifiers')
     %w[resource_id reserved_by reserved_for scheme provider value state origin primary].each do |column|
-      expect(body).to include(column)
+      expect(body).to match(/^\s*t\.\w+ :#{column}\b/)
     end
   end
 
   it 'indexes the lookup the gem does on every save' do
     run_generator
 
-    expect(File.read(migration)).to match(/add_index .*resource_id.*scheme|index: /m)
+    expect(File.read(migration)).to match(/add_index :hyrax_doi_persistent_identifiers,\s*%i\[resource_id scheme\]/)
   end
 end

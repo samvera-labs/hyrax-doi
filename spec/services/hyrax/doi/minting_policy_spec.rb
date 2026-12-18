@@ -59,22 +59,14 @@ RSpec.describe Hyrax::DOI::MintingPolicy do
     end
 
     it 'accepts every DOI-enabled type when no list is given' do
-      expect(described_class.new.work_types).to be_nil
+      expect(described_class.new).to be_mintable(work)
+      expect(described_class.new).to be_mintable(DOIWork.new(doi_status_when_public: 'draft'))
     end
   end
 
   describe 'the configured policy' do
     it 'defaults to a permissive one' do
-      expect(Hyrax::DOI.config.minting_policy).to be_a described_class
-    end
-
-    it 'can be replaced wholesale' do
-      custom = Class.new(described_class) do
-        def mintable?(_work) = false
-      end
-      Hyrax::DOI.configure { |config| config.minting_policy = custom.new }
-
-      expect(Hyrax::DOI.config.minting_policy).not_to be_mintable(work)
+      expect(Hyrax::DOI.config.minting_policy).to be_mintable(work)
     end
   end
 

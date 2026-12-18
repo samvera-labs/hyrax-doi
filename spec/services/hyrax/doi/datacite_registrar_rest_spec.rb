@@ -51,9 +51,10 @@ RSpec.describe Hyrax::DOI::DataCiteRegistrar, 'registering' do
   end
 
   def event_sent
-    body = WebMock::RequestRegistry.instance.requested_signatures.hash.keys
-                                   .find { |sig| sig.method == :put }&.body
-    JSON.parse(body.to_s.presence || '{}').dig('data', 'attributes', 'event')
+    put = WebMock::RequestRegistry.instance.requested_signatures.hash.keys.find { |sig| sig.method == :put }
+    raise 'No update was sent to DataCite' if put.nil?
+
+    JSON.parse(put.body.to_s.presence || '{}').dig('data', 'attributes', 'event')
   end
 
   describe 'updating a DOI the work already holds' do

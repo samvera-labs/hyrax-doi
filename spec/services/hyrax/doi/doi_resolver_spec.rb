@@ -97,13 +97,14 @@ RSpec.describe Hyrax::DOI::DOIResolver do
       stub_request(:get, 'https://doi.org/10.1234/down').to_return(status: 503)
 
       expect { resolver.attributes_for('10.1234/down') }
-        .to raise_error(Hyrax::DOI::Error, /doi\.org/)
+        .to raise_error(Hyrax::DOI::Error, /doi\.org/) { |error| expect(error).not_to be_a(Hyrax::DOI::NotFoundError) }
     end
 
     it 'reports a resolver that does not answer in time as an outage' do
       stub_request(:get, 'https://doi.org/10.1234/slow').to_timeout
 
-      expect { resolver.attributes_for('10.1234/slow') }.to raise_error(Hyrax::DOI::Error)
+      expect { resolver.attributes_for('10.1234/slow') }
+        .to raise_error(Hyrax::DOI::Error, /could not be reached/) { |error| expect(error).not_to be_a(Hyrax::DOI::NotFoundError) }
     end
 
     it 'does not wait indefinitely for the resolver' do

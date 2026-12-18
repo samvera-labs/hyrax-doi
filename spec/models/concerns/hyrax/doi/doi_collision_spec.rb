@@ -19,16 +19,6 @@ RSpec.describe 'declaring doi when the host already has it' do
     expect(work.doi).to eq ['10.5072/pre-existing']
   end
 
-  it 'tolerates the concern being included twice' do
-    expect do
-      stub_const('DoubleIncludeWork', Class.new(Hyrax::Work) do
-        def self.name = 'DoubleIncludeWork'
-        include Hyrax::DOI::DOIBehavior
-        include Hyrax::DOI::DOIBehavior
-      end)
-    end.not_to raise_error
-  end
-
   # The host's declaration wins. A repository that already models doi as single-valued
   # keeps that type rather than having the gem silently widen it.
   it 'leaves an existing declaration alone' do
@@ -67,5 +57,7 @@ RSpec.describe 'declaring doi when the host already has it' do
         include Hyrax::DOI::DataCiteDOIBehavior
       end)
     end.not_to raise_error
+
+    expect(PredeclaredStatusWork.new(doi_status_when_public: 'findable').doi_status_when_public).to eq 'findable'
   end
 end

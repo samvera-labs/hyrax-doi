@@ -225,7 +225,7 @@ RSpec.describe Hyrax::DOI::WorkRegistration do
     reservation = record_for('10.5072/reserved', resource_id: nil)
     reservation.update!(reserved_by: 'someone-else')
 
-    expect(registration.call.error_message).to match(/reserved by someone else/)
+    expect(registration.call.error_message).to eq described_class::NOT_OURS
     expect(a_request(:any, /#{base}/)).not_to have_been_made
     expect(reservation.reload.resource_id).to be_nil
   end

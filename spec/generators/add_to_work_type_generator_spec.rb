@@ -134,6 +134,7 @@ RSpec.describe Hyrax::DOI::AddToWorkTypeGenerator, type: :generator do
     run_generator ['Monograph']
 
     body = File.read(File.join(destination_root, model_path))
+    expect { RubyVM::InstructionSequence.compile(body) }.not_to raise_error
     expect(body).to match(/class Monograph < Hyrax::Work\n  include Hyrax::Schema\(:doi\).*\n  include Hyrax::DOI::DOIBehavior\n/)
   end
 

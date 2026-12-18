@@ -15,6 +15,6 @@ RSpec.describe 'DOI validation within Hyrax::FlexibleSchemaValidatorService' do
 
     service.validate!
 
-    expect(service.warnings.join).to match(/doi/i)
+    expect(service.warnings).to include(I18n.t('hyrax.doi.flexible_schema_validators.doi_validator.warnings.property_missing'))
   end
 end

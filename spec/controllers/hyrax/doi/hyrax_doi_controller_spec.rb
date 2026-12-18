@@ -116,6 +116,14 @@ RSpec.describe Hyrax::DOI::HyraxDOIController, type: :controller do
         expect(a_request(:post, "#{base}/dois")).not_to have_been_made
       end
 
+      it 'answers 404 in JSON for a work that does not exist, without creating a DOI' do
+        post :create_draft_doi, params: { work_id: 'no-such-work' }, format: :json
+
+        expect(response).to have_http_status(:not_found)
+        expect(response.parsed_body['error']).to include('no-such-work')
+        expect(a_request(:post, "#{base}/dois")).not_to have_been_made
+      end
+
       it 'refuses a user who cannot edit it, without creating a DOI' do
         allow(controller.current_ability).to receive(:can?).with(:edit, anything).and_return(false)
 

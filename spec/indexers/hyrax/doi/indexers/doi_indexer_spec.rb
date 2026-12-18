@@ -67,18 +67,25 @@ RSpec.describe Hyrax::DOI::Indexers::DOIIndexer do
     expect(document['doi_state_ssi']).to eq 'draft'
   end
 
-  it 'leaves keys a schema loader already supplied' do
-    indexer_class = Class.new(Hyrax::Indexers::PcdmObjectIndexer(IndexedDOIWork)) do
-      include Hyrax::DOI::Indexers::DOIIndexer
+  it 'leaves keys a schema loader already supplied, and fills in the rest' do
+    schema_indexer = Class.new do
+      attr_reader :resource
 
-      def to_solr(*args)
-        super.tap { |doc| doc['doi_ssim'] ||= ['from-schema'] }
+      def initialize(resource:)
+        @resource = resource
+      end
+
+      def to_solr
+        { 'doi_ssim' => ['from-schema'] }
       end
     end
+    indexer_class = Class.new(schema_indexer) { prepend Hyrax::DOI::Indexers::DOIIndexer }
 
     work.doi_value = ['10.5072/abc']
-    # The mixin runs first via super, so its value stands.
-    expect(indexer_class.new(resource: work).to_solr['doi_ssim']).to eq ['10.5072/abc']
+    document = indexer_class.new(resource: work).to_solr
+
+    expect(document['doi_ssim']).to eq ['from-schema']
+    expect(document['doi_tesim']).to eq ['10.5072/abc']
   end
 
   it 'needs no setup in the application' do
@@ -94,6 +101,7 @@ RSpec.describe Hyrax::DOI::Indexers::DOIIndexer do
       include Hyrax::DOI::Indexers::DOIIndexer
     end
 
-    expect { indexer.new(resource: plain.new).to_solr }.not_to raise_error
+    expect(indexer.new(resource: plain.new).to_solr.keys)
+      .not_to include('doi_ssim', 'doi_tesim', 'doi_state_ssi', 'doi_status_when_public_ssi')
   end
 end

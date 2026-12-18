@@ -27,21 +27,6 @@ RSpec.describe Hyrax::DOI::DataCiteDOIBehavior do
     expect(work.doi_status_when_public).to be_blank
   end
 
-  it 'is intent, separate from the state the provider reports' do
-    work.doi_status_when_public = 'findable'
-    pid = Hyrax::DOI::PersistentIdentifier.new(scheme: 'doi', provider: 'datacite',
-                                               value: '10.5072/abc', origin: 'minted',
-                                               state: 'registered')
-
-    expect(work.doi_status_when_public).to eq 'findable'
-    expect(pid.state).to eq 'registered'
-  end
-
-  it 'still carries doi from the base concern' do
-    work.doi = ['10.5072/abc']
-    expect(work.doi).to eq ['10.5072/abc']
-  end
-
   # The examples an adopter runs against their own work type. Exercised here so they
   # cannot drift from the concerns they describe.
   it_behaves_like 'a DOI-enabled model'

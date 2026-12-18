@@ -31,10 +31,14 @@ RSpec.describe Hyrax::DOI::DataCiteRegistrar, 'credentials' do
     expect(registrar.builder.prefix).to eq '10.5072'
   end
 
-  it 'holds no class-level credential state' do
-    %i[prefix username password mode].each do |attribute|
-      expect(described_class).not_to respond_to("#{attribute}=")
-    end
+  it 'keeps each registrar to its own credentials' do
+    other = Hyrax::DOI::Credentials.new(provider: 'datacite', prefix: '10.7777',
+                                        username: 'OTHER', password: 'other', mode: 'test')
+    first = described_class.new(credentials:)
+    described_class.new(credentials: other)
+
+    expect(first.credentials.prefix).to eq '10.5072'
+    expect(first.builder.prefix).to eq '10.5072'
   end
 
   describe '#ping' do

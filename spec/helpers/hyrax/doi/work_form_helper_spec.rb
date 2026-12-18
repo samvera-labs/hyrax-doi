@@ -73,15 +73,12 @@ RSpec.describe Hyrax::DOI::WorkFormHelper do
       expect(fields.pluck(:selector)).to include('.monograph_title', '.monograph_publisher')
     end
 
-    # Derived rather than hardcoded: which attributes a work carries differs between flex
-    # modes, so naming a specific absent field would assert the mode, not the filtering.
     it 'omits required fields the work does not have' do
-      absent = Hyrax::DOI::DataCiteSerializer.required_work_fields.reject { |f| work.respond_to?(f) }
-      fields = helper_object.doi_required_fields(form)
+      allow(Hyrax::DOI::DataCiteSerializer).to receive(:required_work_fields)
+        .and_return(%i[title publisher no_such_field])
 
-      expect(fields.pluck(:selector)).to match_array(
-        (Hyrax::DOI::DataCiteSerializer.required_work_fields - absent).map { |f| ".monograph_#{f}" }
-      )
+      expect(helper_object.doi_required_fields(form).pluck(:selector))
+        .to eq ['.monograph_title', '.monograph_publisher']
     end
 
     it 'labels each field without ActiveModel' do

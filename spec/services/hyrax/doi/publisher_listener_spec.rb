@@ -44,6 +44,8 @@ RSpec.describe Hyrax::DOI::PublisherListener do
     end
 
     context 'when the work has no DOI and asked for none' do
+      let(:work) { Hyrax.persister.save(resource: DOIWork.new(title: ['Wants none'], doi_status_when_public: nil)) }
+
       it 'does nothing, so editing a work never mints one by accident' do
         listener.on_object_metadata_updated(object: work)
 
@@ -178,7 +180,9 @@ RSpec.describe Hyrax::DOI::PublisherListener do
       it 'does not fail the save when no provider is configured' do
         Hyrax::DOI.configure { |config| config.default_providers = {} }
 
-        expect { listener.on_object_metadata_updated(object: work) }.not_to raise_error
+        expect { listener.on_object_metadata_updated(object: work) }
+          .not_to change(Hyrax::DOI::PersistentIdentifier, :count)
+        expect(Hyrax::DOI::SyncDOIJob).not_to have_received(:perform_later)
       end
 
       context 'in an attribute that also holds other identifiers' do

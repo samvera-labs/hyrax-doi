@@ -20,19 +20,23 @@ RSpec.describe Hyrax::DOI::SyncDOIJob, type: :job do
       .to enqueue_job(described_class).on_queue(Hyrax.config.ingest_queue_name)
   end
 
-  it 'registers through the provider that minted the identifier' do
-    record_for(provider: 'datacite')
-    allow(Hyrax::Identifier::Registrar).to receive(:for).with(:datacite).and_return(registrar)
+  it 'registers through the provider that minted the identifier, not the default one' do
+    record_for(provider: 'other')
+    Hyrax::DOI.configure { |config| config.default_providers = { 'doi' => 'datacite' } }
+    allow(Hyrax::Identifier::Registrar).to receive(:for).and_return(registrar)
 
     described_class.perform_now(work.id.to_s)
 
+    expect(Hyrax::Identifier::Registrar).to have_received(:for).with(:other)
+    expect(Hyrax::Identifier::Registrar).not_to have_received(:for).with(:datacite)
     expect(registrar).to have_received(:register!).with(object: an_object_having_attributes(id: work.id))
   end
 
   it 'does nothing for a work with no identifier that asked for none' do
+    wants_none = Hyrax.persister.save(resource: DOIWork.new(title: ['Wants none'], doi_status_when_public: nil))
     allow(Hyrax::Identifier::Registrar).to receive(:for)
 
-    described_class.perform_now(work.id.to_s)
+    described_class.perform_now(wants_none.id.to_s)
 
     expect(Hyrax::Identifier::Registrar).not_to have_received(:for)
   end
@@ -167,6 +171,9 @@ RSpec.describe Hyrax::DOI::SyncDOIJob, type: :job do
     allow(Hyrax.query_service).to receive(:find_by)
       .and_raise(Valkyrie::Persistence::ObjectNotFoundError)
 
+    allow(Hyrax::Identifier::Registrar).to receive(:for)
+
     expect { described_class.perform_now(work.id.to_s) }.not_to raise_error
+    expect(Hyrax::Identifier::Registrar).not_to have_received(:for)
   end
 end

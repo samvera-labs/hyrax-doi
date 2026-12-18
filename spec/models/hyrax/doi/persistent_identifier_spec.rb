@@ -22,9 +22,10 @@ RSpec.describe Hyrax::DOI::PersistentIdentifier do
     expect(pid).not_to be_valid
   end
 
-  it 'may exist before the resource it will belong to' do
-    expect(pid.resource_id).to be_nil
-    expect(pid).to be_valid
+  it 'may be saved before the resource it will belong to exists' do
+    pid.save!
+
+    expect(pid.reload.resource_id).to be_nil
   end
 
   describe 'uniqueness' do
