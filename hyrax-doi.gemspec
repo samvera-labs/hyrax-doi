@@ -33,6 +33,7 @@ Gem::Specification.new do |spec|
   # 5.3.0 is the first release with the flexible metadata stack this gem needs.
   spec.add_dependency "hyrax", ">= 5.3", "< 7.0"
   spec.add_dependency "flipflop", "~> 2.3"
+  spec.add_dependency "faraday", "~> 2.0"
 
   spec.add_development_dependency 'ammeter'
   spec.add_development_dependency 'capybara'
