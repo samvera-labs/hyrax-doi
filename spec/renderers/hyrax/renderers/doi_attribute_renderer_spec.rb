@@ -29,29 +29,4 @@ RSpec.describe Hyrax::Renderers::DOIAttributeRenderer do
   it 'renders nothing for a blank value' do
     expect(described_class.new(:doi, [], {}).render).to be_blank
   end
-
-  describe 'draft suppression' do
-    it 'withholds a draft DOI' do
-      expect(described_class.new(:doi, values, doi_state: 'draft').render).to be_blank
-    end
-
-    # doi.yaml declares html_dl, so the show page takes this path rather than render.
-    it 'withholds a draft DOI from the definition-list row too' do
-      expect(described_class.new(:doi, values, doi_state: 'draft').render_dl_row).to be_blank
-    end
-
-    it 'shows a registered DOI' do
-      expect(render(values, doi_state: 'registered')).to have_link '10.5072/abc123'
-    end
-
-    it 'shows a findable DOI' do
-      expect(render(values, doi_state: 'findable')).to have_link '10.5072/abc123'
-    end
-
-    # An externally supplied DOI carries no state we track, and it resolves because
-    # somebody else registered it.
-    it 'shows a DOI whose state is unknown' do
-      expect(render(values, doi_state: nil)).to have_link '10.5072/abc123'
-    end
-  end
 end

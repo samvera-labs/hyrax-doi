@@ -10,25 +10,7 @@ module Hyrax
     class DOIAttributeRenderer < AttributeRenderer
       RESOLVER = 'https://doi.org'
 
-      # A draft DOI is reserved but does not resolve, so a link to one is dead. Both row
-      # styles suppress it: the show page renders definition lists, tables elsewhere.
-      def render
-        return '' if suppress?
-
-        super
-      end
-
-      def render_dl_row
-        return '' if suppress?
-
-        super
-      end
-
       private
-
-      def suppress?
-        options[:doi_state].to_s == 'draft'
-      end
 
       def li_value(value)
         bare = value.to_s.sub(%r{\Ahttps?://(dx\.)?doi\.org/}, '')
