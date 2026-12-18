@@ -47,7 +47,7 @@ module Hyrax
       def record_external(object)
         value = object.held_dois.first
         provider = Hyrax::DOI.config.provider_for('doi')
-        return if provider.nil? || Hyrax::DOI::PersistentIdentifier.with_scheme('doi').exists?(value:)
+        return if provider.nil? || Hyrax::DOI::PersistentIdentifier.with_scheme('doi').with_value(value).exists?
 
         Hyrax::DOI::IdentifierRecorder.new(scheme: 'doi', provider:).record_external(resource: object, value:)
       end

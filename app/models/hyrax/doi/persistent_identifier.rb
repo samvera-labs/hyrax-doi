@@ -19,13 +19,15 @@ module Hyrax
 
       validates :scheme, :provider, :value, :origin, presence: true
       validates :origin, inclusion: { in: ORIGINS }
-      validates :value, uniqueness: { scope: %i[scheme provider] }
+      validates :value, uniqueness: { scope: %i[scheme provider], case_sensitive: false }
 
       scope :for_resource, ->(id) { where(resource_id: id.to_s) }
       scope :with_scheme, ->(scheme) { where(scheme: scheme.to_s) }
       scope :minted, -> { where(origin: MINTED) }
       scope :external, -> { where(origin: EXTERNAL) }
       scope :unattached, -> { where(resource_id: nil) }
+      # DOIs are case-insensitive, so the same one may arrive capitalized differently.
+      scope :with_value, ->(values) { where(arel_table[:value].lower.in(Array.wrap(values).map { |v| v.to_s.downcase })) }
       # A new deposit matches on its depositor, who is still the person depositing when the
       # first save is announced, even for a deposit made on someone's behalf.
       scope :reserved_for_use_by, lambda { |resource|
@@ -50,7 +52,7 @@ module Hyrax
         dois = resource.held_dois
         return minted.primary_for(resource_id: id, scheme: 'doi') if dois.empty?
 
-        for_resource(id).with_scheme('doi').where(value: dois).min_by { |record| record.minted? ? 0 : 1 }
+        for_resource(id).with_scheme('doi').with_value(dois).min_by { |record| record.minted? ? 0 : 1 }
       end
 
       ##
@@ -59,7 +61,7 @@ module Hyrax
         dois = resource.try(:held_dois)
         return held_by(resource) if dois.blank?
 
-        reserved = reserved_for_use_by(resource).with_scheme('doi').find_by(value: dois)
+        reserved = reserved_for_use_by(resource).with_scheme('doi').with_value(dois).first
         reserved&.update!(resource_id: resource.id.to_s, resource_type: resource.class.name)
         held_by(resource)
       end

@@ -14,6 +14,13 @@ RSpec.describe Hyrax::DOI::PersistentIdentifier, '.claim_for' do
     expect(described_class.claim_for(work)&.resource_id).to eq 'work-1'
   end
 
+  it 'gives a work its reserved DOI however the DOI is capitalized' do
+    reserve(by: 'depositor')
+    work.doi = ['10.5072/RESERVED']
+
+    expect(described_class.claim_for(work)&.resource_id).to eq 'work-1'
+  end
+
   it 'gives a work the DOI a manager reserved while editing it' do
     reserve(by: 'manager', for_work: 'work-1')
     expect(described_class.claim_for(work)&.resource_id).to eq 'work-1'

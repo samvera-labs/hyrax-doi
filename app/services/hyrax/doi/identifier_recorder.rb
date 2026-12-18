@@ -52,7 +52,8 @@ module Hyrax
       # unattached reservation and again once the work exists, and it is one identifier
       # either way. The unique index is on (scheme, provider, value).
       def write(resource:, value:, origin:, state:)
-        record = PersistentIdentifier.find_or_initialize_by(scheme:, provider:, value: value.to_s)
+        record = PersistentIdentifier.where(scheme:, provider:).with_value(value).first ||
+                 PersistentIdentifier.new(scheme:, provider:, value: value.to_s)
         record.origin = origin
         record.state = state if state
         record.primary = true if record.new_record?
@@ -77,7 +78,7 @@ module Hyrax
         return unless scheme == 'doi'
         return unless resource.respond_to?(:doi_value=)
         return unless record.primary?
-        return if resource.held_dois.include?(record.value)
+        return if resource.held_dois.any? { |doi| doi.casecmp?(record.value) }
 
         resource.doi_value = [record.value, *resource.doi_value]
       end

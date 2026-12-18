@@ -23,7 +23,7 @@ module Hyrax
         # one reserved by someone else never is. Both are drafts, and their links are dead.
         def recorded_state
           Hyrax::DOI::PersistentIdentifier.with_scheme('doi')
-                                          .where(value: resource.held_dois).where.not(state: nil).pick(:state)
+                                          .with_value(resource.held_dois).where.not(state: nil).pick(:state)
         end
       end
     end
