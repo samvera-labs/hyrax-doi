@@ -2,6 +2,7 @@
 module Hyrax
   module DOI
     class HyraxDOIController < ApplicationController
+      before_action :check_deposit_authorization, only: :autofill
       before_action :check_reserve_authorization, only: :create_draft_doi
 
       # Reserves a DOI without submitting the deposit form, so a depositor can embed it in
@@ -16,6 +17,15 @@ module Hyrax
                                                reserved_for: work&.id&.to_s)
         render json: { doi: }, status: :created
       rescue Hyrax::DOI::DataCiteClient::Error => e
+        render json: { error: e.message }, status: :bad_gateway
+      end
+
+      def autofill
+        render json: { attributes: Hyrax::DOI::DOIResolver.new.attributes_for(params.require(:doi)) },
+               status: :ok
+      rescue Hyrax::DOI::NotFoundError => e
+        render json: { error: e.message }, status: :not_found
+      rescue Hyrax::DOI::Error => e
         render json: { error: e.message }, status: :bad_gateway
       end
 

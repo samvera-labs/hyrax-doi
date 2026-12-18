@@ -29,7 +29,9 @@ en:
               deposited.
           existing:
             title: This work already has a DOI
-            help: It was published elsewhere first. Enter that DOI here.
+            help: >-
+              It was published elsewhere first. Enter that DOI and we can fill in the rest
+              of this form from the metadata its publisher registered.
           mint:
             title: Mint a new DOI for this work
             help: This repository registers the DOI with DataCite on your behalf.
@@ -44,6 +46,15 @@ en:
           replace_reserved_confirm: >-
             This work will no longer use its reserved DOI, %{doi}. The reserved DOI stays a
             draft at DataCite and does not resolve. Continue?
+        autofill:
+          label: Fill in this form from that DOI
+          working: Looking up that DOI...
+          confirm: >-
+            This replaces anything already filled in on this form. Continue?
+          error: Could not reach doi.org. Try again in a moment.
+          missing: Enter a DOI above first.
+          empty: >-
+            No metadata could be read for that DOI. Check it, or fill the form in by hand.
         status:
           minted_notice: >-
             This work already has a DOI, so options it can no longer return to are
