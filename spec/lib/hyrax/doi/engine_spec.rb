@@ -6,6 +6,30 @@ RSpec.describe Hyrax::DOI::Engine do
     expect(Hyrax::Work.ancestors).to include(Hyrax::DOI::DOIBehavior, Hyrax::DOI::DataCiteDOIBehavior)
   end
 
+  describe '.register_registrar' do
+    def registering(registrars)
+      config = Struct.new(:identifier_registrars).new(registrars)
+      described_class.register_registrar(config)
+      config.identifier_registrars
+    end
+
+    it 'registers the DataCite registrar' do
+      expect(registering({})[:datacite]).to be Hyrax::DOI::DataCiteRegistrar
+    end
+
+    it 'replaces its own registrar left over from before a code reload' do
+      stale = Class.new { def self.name = 'Hyrax::DOI::DataCiteRegistrar' }
+
+      expect(registering({ datacite: stale })[:datacite]).to be Hyrax::DOI::DataCiteRegistrar
+    end
+
+    it 'keeps a registrar the application registered itself' do
+      custom = Class.new { def self.name = 'LocalRegistrar' }
+
+      expect(registering({ datacite: custom })[:datacite]).to be custom
+    end
+  end
+
   describe 'where Hyrax looks for metadata schemas' do
     let(:paths) { Hyrax.config.schema_loader_config_search_paths.map(&:to_s) }
 

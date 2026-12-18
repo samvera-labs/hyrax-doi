@@ -2,6 +2,7 @@
 require "hyrax/doi/engine"
 require "hyrax/doi/errors"
 require "hyrax/doi/configuration"
+require "flipflop"
 
 module Hyrax
   module DOI
