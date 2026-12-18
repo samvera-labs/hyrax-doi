@@ -60,6 +60,12 @@ module Hyrax
         Hyrax::DOI::Engine.add_schema_search_path
         Hyrax::DOI::Engine.register_profile_validator
       end
+
+      config.to_prepare do
+        indexer = Hyrax::Indexers::PcdmObjectIndexer
+        mixin = Hyrax::DOI::Indexers::DOIIndexer
+        indexer.prepend(mixin) unless indexer.ancestors.include?(mixin)
+      end
     end
   end
 end
