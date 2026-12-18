@@ -14,6 +14,14 @@ module Hyrax
         end
       end
 
+      # An engine cannot add to the host's application.js or application.css, so name the
+      # gem's assets as their own entry points. Without this they ship but are never served,
+      # which is why the DOI tab's buttons did nothing in an application that had not
+      # required them by hand.
+      initializer 'hyrax_doi.assets.precompile' do |app|
+        app.config.assets.precompile += %w[hyrax/doi/doi_form.js hyrax/doi/doi_form.css]
+      end
+
       # Allow flipflop to load config/features.rb from the Hyrax gem:
       initializer 'configure' do
         Flipflop::FeatureLoader.current.append(self)
@@ -83,6 +91,26 @@ module Hyrax
         Hyrax::DOI::Engine.register_profile_validator
       end
 
+      # Every work form gets the DOI fields, which read and write nothing for a work type
+      # without doi. Included in Hyrax's work form base before any form class is built from
+      # it: a Reform form copies its parent's properties when it is subclassed.
+      config.to_prepare do
+        Hyrax::DOI::Engine.include_once(Hyrax::Forms::PcdmObjectForm,
+                                        Hyrax::DOI::DOIFormBehavior, Hyrax::DOI::DataCiteDOIFormBehavior)
+      end
+
+      # Contributes the DOI tab to Hyrax's form helper. Wired here
+      # rather than left to the install generator: a host that skips the generator would
+      # otherwise get a working registrar with no UI reaching it.
+      config.to_prepare do
+        # Prepended, not included, so form_tabs_for reaches Hyrax's implementation
+        # through super. A plain helper include would replace the method rather than wrap
+        # it, dropping Hyrax's own tabs.
+        { Hyrax::WorkFormHelper => Hyrax::DOI::WorkFormHelper }.each do |target, mod|
+          target.prepend(mod) unless target.ancestors.include?(mod)
+        end
+      end
+
       config.to_prepare do
         lookup = Hyrax::Indexers::ResourceIndexer.singleton_class
         mixin = Hyrax::DOI::Indexers::IndexerLookup
@@ -94,6 +122,16 @@ module Hyrax
         # as an extension point, while Transactions::Container is not one -- Hyrax's own
         # redirects feature had to edit core to add a step there.
         Hyrax.publisher.subscribe(Hyrax::DOI::PublisherListener.new)
+
+        # Prepend our views in front of Hyrax but after the main app, so they have precedence
+        # but can still be overridden
+        my_engine_root = Hyrax::DOI::Engine.root.to_s
+        hyrax_engine_root = Hyrax::Engine.root.to_s
+        paths = ActionController::Base.view_paths.collect(&:to_s)
+        hyrax_view_path = paths.detect { |path| path.match(%r{^#{hyrax_engine_root}}) }
+        paths.insert(paths.index(hyrax_view_path), File.join(my_engine_root, 'app', 'views')) if hyrax_view_path
+
+        ActionController::Base.view_paths = paths.uniq
       end
     end
   end
