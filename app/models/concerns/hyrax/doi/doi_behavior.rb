@@ -9,8 +9,6 @@ module Hyrax
       # Declared on the class rather than contributed to a metadata profile because
       # Hyrax::Flexibility layers a profile schema onto the singleton, on top of the
       # class schema -- so a class-level attribute survives both flex modes.
-      #
-      # Validation lives on the form; Valkyrie resources have no ActiveModel validations.
       included do
         class_attribute :doi_attribute, instance_writer: false, default: :doi
         holds_doi_in :doi
@@ -46,6 +44,18 @@ module Hyrax
       # The attribute may also hold identifiers of other kinds, so only these are DOIs.
       def held_dois
         doi_value.filter_map { |value| Hyrax::DOI::DOIName.parse(value) }
+      end
+
+      # What the DOI tab shows and replaces: everything in an attribute of the gem's own,
+      # but only the DOIs in one shared with other identifiers.
+      def doi_values_for_form
+        doi_value - other_identifiers
+      end
+
+      def other_identifiers
+        return [] if self.class.doi_attribute == :doi
+
+        doi_value.reject { |value| Hyrax::DOI::DOIName.parse(value) }
       end
 
       # The DOI to register or update: one we minted, over one issued elsewhere.

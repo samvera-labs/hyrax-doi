@@ -2,7 +2,11 @@
 require 'rails_helper'
 
 RSpec.describe 'hyrax/base/_form_doi', type: :view do
-  let(:work) { Struct.new(:doi, :doi_status_when_public, :doi_state, :doi_registrar, keyword_init: true) }
+  let(:work) do
+    Struct.new(:doi, :doi_status_when_public, :doi_state, :doi_registrar, keyword_init: true) do
+      def doi_values_for_form = Array(doi)
+    end
+  end
   let(:model) { work.new(doi: [], doi_status_when_public: nil, doi_state: nil, doi_registrar: 'datacite') }
   let(:form) { Hyrax::DOI::FormDouble.new(model) }
   let(:builder) { SimpleForm::FormBuilder.new('monograph', form, view, {}) }
@@ -17,6 +21,17 @@ RSpec.describe 'hyrax/base/_form_doi', type: :view do
 
     allow(Flipflop).to receive(:enabled?).with(:doi_minting).and_return(true)
     view.extend(Hyrax::DOI::WorkFormHelper)
+  end
+
+  # Rack keeps the last value of a repeated scalar parameter, so the field that comes last
+  # in the document wins.
+  def submitted_status(html, reserved: false, choosing: nil)
+    doc = Nokogiri::HTML(html)
+    doc.at_css('[data-doi-reserved-intent]')&.remove_attribute('disabled') if reserved
+    submitted = ->(input) { input['type'] == 'hidden' || (choosing ? input['value'] == choosing : input['checked']) }
+    doc.css("input[name='monograph[doi_status_when_public]']")
+       .reject { |input| input['disabled'] }
+       .reverse.find(&submitted)&.[]('value')
   end
 
   it "posts the chosen mode with the work's parameters, the only ones Hyrax gives the form" do
@@ -66,7 +81,7 @@ RSpec.describe 'hyrax/base/_form_doi', type: :view do
       render partial: 'hyrax/base/form_doi', locals: { f: builder }
 
       field = Capybara.string(rendered)
-                      .find('[data-doi-reserved] [data-doi-reserved-intent]', visible: :all)
+                      .find('[data-doi-reserved-intent]', visible: :all)
       expect(field['value']).to eq 'draft'
       expect(field['name']).to eq 'monograph[doi_status_when_public]'
     end
@@ -76,6 +91,29 @@ RSpec.describe 'hyrax/base/_form_doi', type: :view do
 
       expect(Capybara.string(rendered).find('[data-doi-reserved-intent]', visible: :all))
         .to be_disabled
+    end
+
+    describe 'the status the form submits' do
+      it 'is draft once a DOI is reserved and no status is chosen' do
+        render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+        expect(submitted_status(rendered, reserved: true)).to eq 'draft'
+      end
+
+      it 'is the status the depositor picks after reserving' do
+        render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+        expect(submitted_status(rendered, reserved: true, choosing: 'findable')).to eq 'findable'
+      end
+
+      it 'is the chosen status on a form shown again after a failed save' do
+        model.doi_status_when_public = 'registered'
+        form.define_singleton_method(:doi_reserved) { '10.5072/reserved' }
+
+        render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+        expect(submitted_status(rendered)).to eq 'registered'
+      end
     end
 
     it 'offers a copy button, since the DOI is reserved in order to be pasted elsewhere' do
@@ -134,24 +172,22 @@ RSpec.describe 'hyrax/base/_form_doi', type: :view do
       expect(checked).to eq ['existing']
     end
 
-    # The reserved-DOI block carries a disabled 'draft' field of its own, which submits
-    # nothing until a reservation succeeds, so only the blanking field is in play here.
     it 'clears the status unless a status radio is checked' do
       render partial: 'hyrax/base/form_doi', locals: { f: builder }
 
-      submitted = Capybara.string(rendered)
-                          .all("input[type='hidden'][name*='doi_status_when_public']", visible: :all)
-                          .reject(&:disabled?)
-      expect(submitted.map { |h| h['value'] }).to eq ['']
+      expect(submitted_status(rendered)).to eq ''
+      expect(submitted_status(rendered, choosing: 'registered')).to eq 'registered'
     end
 
     it 'says what each status does, and whether it can be undone' do
       render partial: 'hyrax/base/form_doi', locals: { f: builder }
 
-      expect(rendered).to have_text(/does not resolve yet/i)
-      expect(rendered).to have_text(/resolves permanently/i)
-      expect(rendered).to have_text(/reversible/i)
-      expect(rendered).to have_text(/permanent/i)
+      page = Capybara.string(rendered)
+      { 'draft' => 'reversible', 'registered' => 'permanent', 'findable' => 'permanent' }.each do |state, badge|
+        label = page.find("label[for='monograph_doi_status_when_public_#{state}']", visible: :all)
+        expect(label).to have_text(I18n.t("hyrax.doi.form.status.help.#{state}").squish, normalize_ws: true)
+        expect(label).to have_text(I18n.t("hyrax.doi.form.status.badges.#{badge}"))
+      end
     end
 
     # The stylesheet drives the disclosure, so the tab must not depend on the host having
@@ -222,6 +258,47 @@ RSpec.describe 'hyrax/base/_form_doi', type: :view do
     expect(page.find('#doi_mode_none', visible: :all)).to be_disabled
     expect(page.find('#doi_mode_existing', visible: :all)).to be_disabled
     expect(page.find('#doi_mode_mint', visible: :all)).not_to be_disabled
+  end
+
+  describe 'a work that already holds a DOI' do
+    it 'is not offered minting when the DOI came from elsewhere' do
+      model.doi = ['10.5072/abc']
+
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(rendered).to have_no_selector('#doi_mode_mint')
+      expect(rendered).to have_no_selector('[data-doi-status-radio]')
+      expect(rendered).to have_no_text(I18n.t('hyrax.doi.form.modes.mint.title'))
+    end
+
+    it 'keeps showing a DOI from elsewhere when an old status is still stored' do
+      model.doi = ['10.5072/abc']
+      model.doi_status_when_public = 'findable'
+
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      checked = Capybara.string(rendered).all('.doi-mode__radio', visible: :all).select { |r| r['checked'] }
+      expect(checked.map { |r| r['value'] }).to eq ['existing']
+    end
+
+    it 'still offers minting on a new deposit shown again with a DOI typed into it' do
+      form.define_singleton_method(:doi) { ['10.5072/typed'] }
+
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(rendered).to have_selector('#doi_mode_mint', visible: :all)
+    end
+
+    it 'offers its status, without offering to mint, when this repository minted it' do
+      model.doi = ['10.5072/abc']
+      model.doi_state = 'registered'
+
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(rendered).to have_selector('[data-doi-status-radio]', visible: :all)
+      expect(rendered).to have_no_text(I18n.t('hyrax.doi.form.modes.mint.title'))
+      expect(rendered).to have_text(I18n.t('hyrax.doi.form.modes.minted.title'))
+    end
   end
 
   it 'closes off intents DataCite can no longer reach' do

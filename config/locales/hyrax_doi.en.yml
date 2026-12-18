@@ -48,6 +48,9 @@ en:
           mint:
             title: Mint a new DOI for this work
             help: This repository registers the DOI with DataCite on your behalf.
+          minted:
+            title: DOI status
+            help: This repository created this work's DOI at DataCite and keeps it up to date.
 
         existing:
           field_label: Existing DOI
@@ -69,8 +72,9 @@ en:
             This work already has a DOI, so options it can no longer return to are
             unavailable.
           permanent_note_html: >-
-            Registered and findable DOIs are permanent — they cannot be withdrawn once this
-            work is public. Choose <strong>Draft</strong> if you are unsure.
+            Registered and findable DOIs are permanent: they cannot be withdrawn once the work
+            is saved. A work awaiting review keeps a draft DOI until it is approved. Choose
+            <strong>Draft</strong> if you are unsure.
           badges:
             reversible: Reversible
             permanent: Permanent
@@ -81,8 +85,11 @@ en:
           help:
             draft: Reserved for later. Does not resolve yet and can still be deleted.
             registered: >-
-              Resolves permanently once this work is public. Not listed in DataCite search.
-            findable: Resolves and appears in DataCite search once this work is public.
+              Resolves permanently once saved, even while this work is private. Not listed in
+              DataCite search.
+            findable: >-
+              Resolves permanently once saved, and appears in DataCite search once this work is
+              public.
 
         draft:
           label: Reserve a DOI now
@@ -95,8 +102,8 @@ en:
           copy: Copy
           copied: Copied
           help_html: >-
-            Optional. Only if you must know the DOI <em>before</em> this work is saved — to
-            print it inside the file you are about to upload, for instance.
+            Optional. Only if you must know the DOI <em>before</em> this work is saved, for
+            instance to print it inside the file you are about to upload.
     works:
       form:
         tab:

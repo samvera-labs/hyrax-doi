@@ -15,7 +15,7 @@ module Hyrax
       # property of its own. The default reads the work, since nothing else populates a
       # virtual property from the model -- that is what shows an edit form the current DOI.
       included do
-        property :doi, virtual: true, default: ->(*) { Array.wrap(model.try(:doi_value)) }
+        property :doi, virtual: true, default: ->(*) { Array.wrap(model.try(:doi_values_for_form)) }
         property :doi_mode, virtual: true
         property :doi_reserved, virtual: true
       end
@@ -32,7 +32,10 @@ module Hyrax
       # an attribute writer hands back fails the save on a String.
       def sync(*args)
         resource = super
-        model.doi_value = Array.wrap(doi).compact_blank
+        # The tab shows only the first DOI, so any others the work holds are kept.
+        unshown = Array.wrap(model.try(:doi_values_for_form)).drop(1)
+        values = Array.wrap(model.try(:other_identifiers)) + Array.wrap(doi).compact_blank + unshown
+        model.doi_value = values.uniq { |value| value.to_s.downcase }
         resource
       end
 
@@ -59,7 +62,7 @@ module Hyrax
         replacement = if reserved.present?
                         [reserved]
                       else
-                        Array.wrap(model.try(:doi_value)).compact_blank
+                        Array.wrap(model.try(:doi_values_for_form)).compact_blank
                       end
         params[doi_param_key(params, :doi)] = replacement unless mode == 'existing'
         params
