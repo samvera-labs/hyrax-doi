@@ -37,7 +37,6 @@ RSpec/ExampleLength:
 RSpec/AnyInstance:
   Exclude:
     - "spec/controllers/hyrax/doi/hyrax_doi_controller_spec.rb"
-    - "spec/services/hyrax/doi/flexible_profile_installer_spec.rb"
 
 RSpec/NestedGroups:
   Enabled: false

@@ -28,4 +28,29 @@ RSpec.describe Hyrax::DOI::Engine do
       Hyrax.config.schema_loader_config_search_paths = original
     end
   end
+
+  describe 'the DOI profile validator' do
+    let(:registered_name) { 'Hyrax::DOI::FlexibleSchemaValidators::RegisteredDOIValidator' }
+
+    it "is registered in Hyrax's validator list where Hyrax keeps one, rather than prepended" do
+      expect(Hyrax.config.flexible_schema_validators).to include(registered_name)
+      expect(Hyrax::FlexibleSchemaValidatorService.ancestors.map(&:name))
+        .not_to include('Hyrax::DOI::FlexibleSchemaValidatorServiceDecorator')
+    end
+
+    it 'is registered once however many times the application reloads' do
+      2.times { Rails.application.reloader.prepare! }
+
+      expect(Hyrax.config.flexible_schema_validators.count(registered_name)).to eq 1
+    end
+
+    it "is prepended onto the service where Hyrax keeps no list, as in Hyrax 5.3.0" do
+      hyrax_config = Struct.new(:schema_loader_config_search_paths).new([])
+      service = Class.new { def validate!; end }
+
+      described_class.register_profile_validator(hyrax_config:, service:)
+
+      expect(service.ancestors).to include(Hyrax::DOI::FlexibleSchemaValidatorServiceDecorator)
+    end
+  end
 end
