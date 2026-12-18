@@ -26,8 +26,9 @@ RSpec.describe 'hyrax/base/_form_doi', type: :view do
 
   # Rack keeps the last value of a repeated scalar parameter, so the field that comes last
   # in the document wins.
-  def submitted_status(html, choosing: nil)
+  def submitted_status(html, reserved: false, choosing: nil)
     doc = Nokogiri::HTML(html)
+    doc.at_css('[data-doi-reserved-intent]')&.remove_attribute('disabled') if reserved
     submitted = ->(input) { input['type'] == 'hidden' || (choosing ? input['value'] == choosing : input['checked']) }
     doc.css("input[name='monograph[doi_requested_state]']")
        .reject { |input| input['disabled'] }
@@ -39,6 +40,95 @@ RSpec.describe 'hyrax/base/_form_doi', type: :view do
 
     names = Capybara.string(rendered).all('input.doi-mode__radio', visible: :all).map { |input| input['name'] }
     expect(names).to eq Array.new(3, 'monograph[doi_mode]')
+  end
+
+  it 'offers the draft button when no DOI exists yet' do
+    render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+    expect(rendered).to have_selector('[data-doi-draft-button]')
+  end
+
+  describe 'a reserved DOI' do
+    it 'is reserved for nobody in particular on a new deposit' do
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(Capybara.string(rendered).find('[data-doi-draft-button]')['data-doi-url']).not_to include('work_id')
+    end
+
+    it 'is reserved for the work being edited, so nobody else can use it' do
+      form.define_singleton_method(:persisted?) { true }
+      form.define_singleton_method(:id) { 'work-1' }
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(Capybara.string(rendered).find('[data-doi-draft-button]')['data-doi-url']).to end_with('?work_id=work-1')
+    end
+
+    it 'has somewhere of its own to appear, beside the button' do
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      reserved = Capybara.string(rendered).find('[data-doi-reserved]', visible: :all)
+      expect(reserved).to have_selector('[data-doi-reserved-input]', visible: :all)
+      expect(reserved.find(:xpath, 'ancestor::*[@class="doi-reserve"]')).to be_present
+    end
+
+    it 'stays hidden until one is reserved' do
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(rendered).to have_no_selector('[data-doi-reserved]')
+      expect(rendered).to have_selector('[data-doi-reserved]', visible: :hidden)
+    end
+
+    it 'submits draft as the intent, so the work agrees it has a reserved DOI' do
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      field = Capybara.string(rendered)
+                      .find('[data-doi-reserved-intent]', visible: :all)
+      expect(field['value']).to eq 'draft'
+      expect(field['name']).to eq 'monograph[doi_requested_state]'
+    end
+
+    it 'submits no intent until a DOI is actually reserved' do
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(Capybara.string(rendered).find('[data-doi-reserved-intent]', visible: :all))
+        .to be_disabled
+    end
+
+    describe 'the status the form submits' do
+      it 'is draft once a DOI is reserved and no status is chosen' do
+        render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+        expect(submitted_status(rendered, reserved: true)).to eq 'draft'
+      end
+
+      it 'is the status the depositor picks after reserving' do
+        render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+        expect(submitted_status(rendered, reserved: true, choosing: 'findable')).to eq 'findable'
+      end
+
+      it 'is the chosen status on a form shown again after a failed save' do
+        model.doi_requested_state = 'registered'
+        form.define_singleton_method(:doi_reserved) { '10.5072/reserved' }
+
+        render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+        expect(submitted_status(rendered)).to eq 'registered'
+      end
+    end
+
+    it 'offers a copy button, since the DOI is reserved in order to be pasted elsewhere' do
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(rendered).to have_selector('[data-doi-copy-button]', visible: :all)
+    end
+
+    it 'submits under its own parameter, so saving keeps it' do
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      field = Capybara.string(rendered).find('[data-doi-reserved-input]', visible: :all)
+      expect(field['name']).to eq 'monograph[doi_reserved]'
+    end
   end
 
   describe 'choosing what to do about a DOI' do
@@ -130,6 +220,14 @@ RSpec.describe 'hyrax/base/_form_doi', type: :view do
     end
   end
 
+  it 'withholds the draft button once the work has a DOI' do
+    model.doi = ['10.5072/abc']
+
+    render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+    expect(rendered).to have_no_selector('[data-doi-draft-button]')
+  end
+
   it 'offers the three states a DOI can be minted into' do
     render partial: 'hyrax/base/form_doi', locals: { f: builder }
 
@@ -188,6 +286,58 @@ RSpec.describe 'hyrax/base/_form_doi', type: :view do
       expect(rendered).to have_selector('[data-doi-status-radio]', visible: :all)
       expect(rendered).to have_no_text(I18n.t('hyrax.doi.form.modes.mint.title'))
       expect(rendered).to have_text(I18n.t('hyrax.doi.form.modes.minted.title'))
+    end
+  end
+
+  describe 'replacing a reserved DOI' do
+    let(:input) { Capybara.string(rendered).find('[data-doi-input]', visible: :all) }
+
+    it 'warns before the reserved DOI a work holds is replaced' do
+      model.doi = ['10.5072/abc']
+      model.doi_state = 'draft'
+
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(input['data-doi-reserved-draft']).to eq '10.5072/abc'
+      expect(Capybara.string(rendered).find('[data-doi-tab]')['data-doi-replace-reserved-warning'])
+        .to eq I18n.t('hyrax.doi.form.existing.replace_reserved_confirm')
+    end
+
+    it 'names the stored DOI when the form is shown again with another one typed in' do
+      model.doi = ['10.5072/abc']
+      model.doi_state = 'draft'
+      form.define_singleton_method(:doi) { ['10.1038/typed'] }
+
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(input['data-doi-reserved-draft']).to eq '10.5072/abc'
+    end
+
+    it 'does not warn when the shown DOI is not the reserved one' do
+      model.doi = ['10.1038/elsewhere', '10.5072/abc']
+      model.doi_state = 'draft'
+      model.define_singleton_method(:current_doi) { '10.5072/abc' }
+
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(input['data-doi-reserved-draft']).to be_nil
+    end
+
+    it 'does not warn about a DOI past draft, which cannot be replaced' do
+      model.doi = ['10.5072/abc']
+      model.doi_state = 'findable'
+
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(input['data-doi-reserved-draft']).to be_nil
+    end
+
+    it 'does not warn about a DOI from elsewhere' do
+      model.doi = ['10.5072/abc']
+
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(input['data-doi-reserved-draft']).to be_nil
     end
   end
 
