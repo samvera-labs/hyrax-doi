@@ -36,14 +36,29 @@ module Hyrax
         Hyrax::DOI::Engine.include_once(Hyrax::Work, Hyrax::DOI::DOIBehavior, Hyrax::DOI::DataCiteDOIBehavior)
       end
 
+      # Hyrax 5.3.0 keeps no list of profile validators, so there the gem prepends onto
+      # the service instead.
+      def self.register_profile_validator(hyrax_config: Hyrax.config, service: Hyrax::FlexibleSchemaValidatorService)
+        if hyrax_config.respond_to?(:flexible_schema_validators)
+          name = 'Hyrax::DOI::FlexibleSchemaValidators::RegisteredDOIValidator'
+          hyrax_config.flexible_schema_validators += [name] unless hyrax_config.flexible_schema_validators.include?(name)
+        else
+          require 'hyrax/doi/flexible_schema_validator_service_decorator'
+          decorator = Hyrax::DOI::FlexibleSchemaValidatorServiceDecorator
+          service.prepend(decorator) unless service.ancestors.include?(decorator)
+        end
+      end
+
       initializer 'hyrax_doi.schema_search_path' do
         Hyrax::DOI::Engine.add_schema_search_path
       end
 
-      # to_prepare runs after the application's initializers, so this restores the search
-      # path if one of them replaced the list.
+      # to_prepare runs after the application's initializers, so this also restores the
+      # search path if one of them replaced the list, and it survives a dev reload, which
+      # discards and redefines the Hyrax constants.
       config.to_prepare do
         Hyrax::DOI::Engine.add_schema_search_path
+        Hyrax::DOI::Engine.register_profile_validator
       end
     end
   end
