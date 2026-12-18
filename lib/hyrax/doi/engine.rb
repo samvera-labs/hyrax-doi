@@ -81,6 +81,13 @@ module Hyrax
         mixin = Hyrax::DOI::Indexers::DOIIndexer
         indexer.prepend(mixin) unless indexer.ancestors.include?(mixin)
       end
+
+      config.after_initialize do
+        # Subscribed rather than added as a transaction step: Hyrax documents its publisher
+        # as an extension point, while Transactions::Container is not one -- Hyrax's own
+        # redirects feature had to edit core to add a step there.
+        Hyrax.publisher.subscribe(Hyrax::DOI::PublisherListener.new)
+      end
     end
   end
 end
