@@ -19,8 +19,9 @@ A DOI is never created as a side effect of saving a work. There are two ways to 
 
 - **Choose a status on the deposit form.** *Do not mint* is the default; *Draft*,
   *Registered*, and *Findable* each mint when the work is saved.
-- **Press "Create draft DOI" on the deposit form.** This reserves a DOI without submitting,
-  so it can be written into the files being uploaded.
+- **Press "Reserve a DOI now" on the deposit form**, under *Mint a new DOI for this work*.
+  This reserves a draft DOI before the work is saved, so it can be written into the files
+  being uploaded.
 
 A work deposited without a DOI gets one the same way: edit it, choose a status, and save.
 
@@ -41,18 +42,22 @@ reports is recorded separately, and the two legitimately differ:
 
 A findable DOI becomes `registered` if its work stops being public, or goes back for review.
 
+All of this depends on the `doi_minting` feature flag. While it is off, nothing is sent to the
+provider at all: no new DOIs, no metadata updates, and no state changes. Changes made in the
+meantime reach the provider the next time each work is saved with the flag on.
+
 A draft DOI is reserved but does not resolve, so the DOI field is left off the work's page.
 
 ### Autofill from an existing DOI
 
-A depositor cataloguing something published elsewhere can paste its DOI and fill the form
+A depositor cataloging something published elsewhere can paste its DOI and fill the form
 from the metadata its publisher registered. This reads metadata and mints nothing.
 
 When the work is saved, a DOI this gem did not mint is recorded as external. Its metadata is
 never sent to the provider.
 
 Metadata is read from doi.org by content negotiation, so **any registration agency
-resolves** — CrossRef, DataCite, JaLC, and the rest.
+resolves**: CrossRef, DataCite, JaLC, and the rest.
 
 ### More than one identifier per work
 
@@ -62,19 +67,22 @@ either overwriting the other.
 
 ## Compatibility
 
-Requires the **flexible metadata stack**, which first ships in **Hyrax 5.3.0**, and is
-**Valkyrie-only**. The gem supports both `HYRAX_FLEXIBLE=false` and `HYRAX_FLEXIBLE=true`.
+Requires the **flexible metadata stack** and is **Valkyrie-only**. The gem supports both
+`HYRAX_FLEXIBLE=false` and `HYRAX_FLEXIBLE=true`.
 
-The declared floor is `hyrax >= 5.2` rather than 5.3: for a time Hyrax's `main` carried the
-flexible stack while still reporting 5.2.0, and an application may be pinned to a commit from
-then. On a released Hyrax, use 5.3.0 or later.
+The suite runs against a commit of Hyrax's `main` branch (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+Hyrax 5.3.0 cannot boot, because it includes a form module it does not define. This gem has
+not been tested against 5.3.1, 5.3.2 or 5.4.0.
+
+The declared floor is `hyrax >= 5.2`: for a time Hyrax's `main` carried the flexible stack
+while still reporting 5.2.0, and an application may be pinned to a commit from then.
 
 ActiveFedora is not supported as of 1.0.0; use the `0.3-stable` branch for those
 applications. An application migrating to Valkyrie is supported, provided its works are
 Valkyrie resources.
 
-Tested against Hyrax's own test applications in four configurations — koppie, allinson,
-sirenia, and freyja — covering both flex modes, both Postgres and Fedora metadata
+Tested against Hyrax's own test applications in four configurations (koppie, allinson,
+sirenia, and freyja), covering both flex modes, both Postgres and Fedora metadata
 backends, and an application with Wings loaded. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Installation
@@ -96,7 +104,7 @@ rails db:migrate
 The generator adds an initializer, the identifier table's migration, the DOI attributes to
 your `SolrDocument`, and the engine's routes.
 
-If the generator reports that it could not mount the engine, add the mount by hand — the
+If the generator reports that it could not mount the engine, add the mount by hand. The
 DOI tab's buttons post to these routes, so without it they answer 404:
 
 ```ruby
@@ -122,18 +130,22 @@ DATACITE_PASSWORD=...
 DATACITE_MODE=test        # or production; defaults to test
 ```
 
-That is a working installation: the DOI tab appears on the deposit form for the work types
-you enabled. Minting is governed by the `doi_minting` feature flag, which is on by default
-and can be switched off per tenant from the Hyrax admin dashboard.
+With flexible metadata off, that is a working installation: the DOI tab appears on the
+deposit form for the work types you enabled. With flexible metadata on, the work page shows
+the DOI only once your metadata profile describes it; run
+`rails hyrax:doi:install_flexible_profile` (see [docs/CONFIGURATION.md](docs/CONFIGURATION.md#flexible-metadata)).
 
-If your application does not already set `host` in `default_url_options`, set it — the URL
+DataCite is contacted only while the `doi_minting` feature flag is on. It is on by default and
+can be switched off from the Hyrax admin dashboard.
+
+If your application does not already set `host` in `default_url_options`, set it: the URL
 registered with each DOI is built from it.
 
 ## Configuration
 
-Everything above works with no configuration. For per-tenant credentials, restricting which
-work types may mint, deriving DataCite's required fields from your own metadata, or storing
-the DOI in an attribute other than `doi`, see
+Everything above works with no other configuration. For credentials kept somewhere other than
+the environment, restricting which work types may mint, deriving DataCite's required fields
+from your own metadata, or storing the DOI in an attribute other than `doi`, see
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
 ## Development
@@ -141,5 +153,5 @@ the DOI in an attribute other than `doi`, see
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setting up a development environment, running
 specs against the four test apps, and linting.
 
-For community guidelines — code of conduct, commit conventions, and the pull request
-process — see [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
+For community guidelines, including the code of conduct, commit conventions, and the pull
+request process, see [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).

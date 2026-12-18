@@ -3,5 +3,5 @@
 Flipflop.configure do
   feature :doi_minting,
           default: true,
-          description: "Toggle the DOI minting for this tenant"
+          description: "Mint DOIs and keep their metadata current at DataCite"
 end

@@ -20,9 +20,9 @@ module Hyrax
 
       attr_reader :credentials
 
-      # Credentials are per instance, never class-level: a Sidekiq process runs threads
-      # for several tenants at once, and process-wide state would let them overwrite each
-      # other mid-flight.
+      # Credentials are per instance, never class-level: a Sidekiq process runs several
+      # threads at once, and process-wide state would let one thread's credentials replace
+      # another's mid-flight.
       def initialize(builder: nil, credentials: nil)
         @credentials = credentials || Hyrax::DOI.credentials_for('datacite')
         super(builder: builder || Hyrax::Identifier::Builder.new(prefix: @credentials.prefix))

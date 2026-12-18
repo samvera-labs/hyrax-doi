@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 module Hyrax
   module DOI
-    # Keeps DataCite's copy of a work's metadata current. Creation is always explicit, so
-    # the only automatic work is updating identifiers that already exist.
+    # Keeps DataCite's copy of a work's metadata current, and mints a DOI when a saved work
+    # asks for one it does not have yet.
     class PublisherListener
       # @param event [Dry::Events::Event]
       def on_object_metadata_updated(event)

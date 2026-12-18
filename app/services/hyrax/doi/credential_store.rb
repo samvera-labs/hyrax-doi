@@ -2,8 +2,8 @@
 module Hyrax
   module DOI
     # Where credentials come from. Subclass and register via
-    # +Hyrax::DOI.config.credential_store+ to read them from somewhere else -- a
-    # per-tenant record, Vault, Rails credentials.
+    # +Hyrax::DOI.config.credential_store+ to read them from somewhere else: a database
+    # record, Vault, Rails credentials.
     #
     # The gem deliberately ships no persistence model: a host that already stores
     # provider credentials should not be handed a second place to keep them.

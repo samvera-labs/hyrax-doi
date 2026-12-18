@@ -46,8 +46,8 @@ module Hyrax
         yield config
       end
 
-      # Resolved per call rather than cached, so a request or job that has switched
-      # tenants gets that tenant's credentials.
+      # Resolved per call rather than cached, so a store whose answer depends on the
+      # request or job in progress is asked at the moment the credentials are used.
       def credentials_for(provider)
         config.credential_store.fetch(provider:)
       end

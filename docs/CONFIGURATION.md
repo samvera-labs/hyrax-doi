@@ -1,7 +1,8 @@
 # Configuration
 
-Everything here is optional. A single-tenant application that sets the DataCite
-environment variables and runs the generators needs none of it.
+Everything here is optional. An application that sets the DataCite environment variables
+and runs the generators needs none of it, apart from the profile step under
+[Flexible metadata](#flexible-metadata) when `HYRAX_FLEXIBLE=true`.
 
 Configuration goes in `config/initializers/hyrax-doi.rb`, written by
 `rails g hyrax:doi:install`.
@@ -11,8 +12,8 @@ Configuration goes in `config/initializers/hyrax-doi.rb`, written by
 By default they are read from `DATACITE_PREFIX`, `DATACITE_USERNAME`,
 `DATACITE_PASSWORD`, and `DATACITE_MODE`.
 
-An application that already stores provider credentials — one per tenant, in Vault, in
-Rails credentials — supplies its own store instead. The gem ships no persistence model on
+An application that already stores provider credentials, in its database, in Vault, or in
+Rails credentials, supplies its own store instead. The gem ships no persistence model on
 purpose: a host that already has somewhere to keep these should not be given a second
 place.
 
@@ -24,9 +25,9 @@ the credential store below, goes under `app/` so that Rails loads and reloads it
 `configure` call goes in the initializer.
 
 ```ruby
-class TenantCredentialStore < Hyrax::DOI::CredentialStore
+class DatabaseCredentialStore < Hyrax::DOI::CredentialStore
   def fetch(provider:)
-    endpoint = Account.current.datacite_endpoint
+    endpoint = DataciteEndpoint.first
     Hyrax::DOI::Credentials.new(provider: provider,
                                 prefix: endpoint.prefix,
                                 username: endpoint.username,
@@ -36,21 +37,21 @@ class TenantCredentialStore < Hyrax::DOI::CredentialStore
 end
 
 Hyrax::DOI.configure do |config|
-  config.credential_store = TenantCredentialStore.new
+  config.credential_store = DatabaseCredentialStore.new
 end
 ```
 
-`fetch` is called once per registration rather than cached, so a background job that has
-switched tenants gets that tenant's credentials. This is why credentials must never be
-passed through job arguments — only the tenant crosses the queue.
+`fetch` is called once per registration rather than cached, so credentials are read when they
+are used, including inside a background job. Credentials are never passed through job
+arguments, where they would be stored in the queue.
 
 `Credentials` redacts itself in `inspect` and `to_s`, so a password cannot reach a log or
 an exception report by accident.
 
 ### Describing a provider's fields
 
-`Hyrax::DOI::CredentialStore.field_schema_for('datacite')` returns what the provider needs
-— name, type, whether it is required, whether it is secret, and any fixed choices. An
+`Hyrax::DOI::CredentialStore.field_schema_for('datacite')` returns what the provider needs:
+name, type, whether it is required, whether it is secret, and any fixed choices. An
 admin form can render itself from this rather than hardcoding field names.
 
 ## Which work types may mint
@@ -78,13 +79,17 @@ contributor:
   datacite_mapping: creators
 ```
 
-Some values have to be derived rather than mapped — a repository with no `creator` field
+The mapping is read from the m3 profile, so it applies only with `HYRAX_FLEXIBLE=true`. With
+flexible metadata off, each field is read from the work attribute of the same purpose
+(`creator`, `title`, `publisher`, `date_created`, `resource_type`), or from an extractor.
+
+Some values have to be derived rather than mapped. A repository with no `creator` field
 must build creators from its typed-role contributors, which no YAML key expresses. For
 those, supply an extractor:
 
 ```ruby
 Hyrax::DOI.configure do |config|
-  # Names; the serializer wraps each one as a DataCite creator.
+  # Names, or DataCite creator hashes. A plain name is wrapped as { name: ... }.
   config.creator_extractor = lambda do |work|
     Array(work.contributor).select { |c| c.role == 'author' }.map(&:display_name)
   end
@@ -94,8 +99,12 @@ Hyrax::DOI.configure do |config|
 end
 ```
 
-Each extractor is called with the work. Return anything blank — `nil`, `[]` — and the
+Each extractor is called with the work. Return anything blank, such as `nil` or `[]`, and the
 serializer falls back to reading the mapped field.
+
+DataCite accepts only its own list of resource types. A resource type on that list is sent as
+it is, matched regardless of case and spacing, so `journal article` is sent as `JournalArticle`.
+Any other value is sent as `Other`, with the work's own value alongside it.
 
 `Hyrax::DOI::DataCiteSerializer#missing_required` reports which required fields a work
 still cannot supply, which is what the deposit form warns about before saving.
@@ -111,12 +120,13 @@ class Monograph < Hyrax::Work
 end
 ```
 
-The attribute may hold other identifiers too: `held_dois` returns only the DOIs, and minting
-adds to the list without removing anything.
+The attribute may hold other identifiers too: `held_dois` returns only the DOIs, minting adds
+to the list without removing anything, and the deposit form's DOI tab shows and replaces only
+the DOIs.
 
 Read it back with `doi_value` regardless of the attribute's name. Where the work type
-already declares the attribute — from a metadata profile, a YAML schema, or its own DOI
-support — that declaration wins and the gem does not redeclare it.
+already declares the attribute, from a metadata profile, a YAML schema, or its own DOI
+support, that declaration wins and the gem does not redeclare it.
 
 ## Which provider mints which scheme
 
@@ -155,7 +165,9 @@ work class. Add them with:
 rails hyrax:doi:install_flexible_profile
 ```
 
-Pass `CLASSES=Monograph,Image` to limit which work types receive them. The task writes a
+Pass `CLASSES=Monograph,Image` to limit which classes receive them. Without it, every class
+in the profile does, including `AdminSet`, `Collection`, and `FileSet`, which have no use for
+them. The task writes a
 **new** profile version rather than editing the current one, because saved works pin the
 schema version they were created under.
 
@@ -181,15 +193,18 @@ indexing and display keep working.
 
 Two columns matter when reading the data:
 
-- **`state`** is the provider's own vocabulary, stored verbatim — DataCite's
+- **`state`** is the provider's own vocabulary, stored verbatim: DataCite's
   `draft`/`registered`/`findable`. It is not normalized across providers, because
   DataCite's `findable` and another agency's `public` do not mean the same thing.
 - **`origin`** is `minted` or `external`. The gem only ever updates what it minted. A DOI it
   has no record of is recorded as `external` when its work is next saved, and left alone.
 
 A DOI reserved from a form has no work yet. **`reserved_by`** is the user who reserved it, and
-**`reserved_for`** is the work they were editing, if there was one. Only that work, or a new
-work that user deposits, can use it.
+**`reserved_for`** is the work they were editing, if there was one. A DOI reserved while
+editing can be used only by that work. One reserved on a new deposit can be used by any work
+whose depositor is the user who reserved it.
+
+DOI values are matched without regard to case, as DOIs themselves are.
 
 Two more help when a DOI looks out of date:
 
@@ -216,13 +231,14 @@ works = Hyrax.query_service.find_all_of_model(model: Monograph).to_a
 by_doi = works.group_by { |work| work.held_dois.find { |doi| doi.start_with?(prefix) } }
 
 by_doi.except(nil).each do |doi, holders|
-  next if minted.exists?(value: doi)
+  next if minted.with_value(doi).exists?
   next puts("#{doi} is on several works: #{holders.map(&:id).join(', ')}") if holders.many?
 
   recorder.record_minted(resource: holders.first, value: doi)
 end
 ```
 
-Review any DOI it reports by hand. Whichever work a DOI is recorded for is the one whose
+A DOI recorded this way has no status until its work is next saved, which sends its metadata
+to DataCite; until then its DOI tab shows no status choices. Review any DOI it reports by hand. Whichever work a DOI is recorded for is the one whose
 metadata DataCite will receive, and a findable DOI is permanent. Only include DOIs your
 account owns.

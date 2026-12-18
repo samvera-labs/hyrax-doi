@@ -8,19 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the notes under
-"Upgrading from 0.3.x" below — 1.0.0 is a deliberate breaking change and drops ActiveFedora.
+"Upgrading from 0.3.x" below: 1.0.0 is a deliberate breaking change and drops ActiveFedora.
 
 ### Changed
 
 - **No placeholder metadata is ever registered.** The serializer substituted DataCite's
   `:unav` sentinel for a blank creator or publisher, the current year for a missing
-  publication year, and `Other` for a missing resource type — then `missing_required` reported
+  publication year, and `Other` for a missing resource type, then `missing_required` reported
   those same fields as absent and the registrar refused to mint, so the placeholders were
   generated and discarded while the deposit form promised they would be sent. A registered or
   findable DOI cannot be withdrawn, so blank required fields are now reported for the depositor
   to fill and the form says minting will not happen until they are.
 - **A sync job mints at most one DOI.** `SyncDOIJob` decided whether to mint from the absence
-  of an identifier record, which is only written after the provider replies — so a duplicate
+  of an identifier record, which is only written after the provider replies, so a duplicate
   enqueue, a retry, or two workers taking the same job each saw nothing and each minted a
   permanent identifier. The job now goes through `Hyrax::DOI::WorkRegistration`, which
   holds a lock per work while it checks, mints, and records. If DataCite's reply to creating
@@ -31,9 +31,9 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
   Timeouts and provider outages are retried; rejected metadata is not.
 - **A work's index entry is updated after minting**, so its show page has the DOI without
   another save. An edit saved while DataCite is responding is kept, including a different DOI.
-- **A DOI issued elsewhere is recorded as external when its work is saved**, and the mint
-  action refuses it. DOIs minted by 0.x versions have no record and are treated the same way;
-  see "DOIs minted before this table existed" in docs/CONFIGURATION.md.
+- **A DOI issued elsewhere is recorded as external when its work is saved**, and its metadata
+  is never sent to the provider. The deposit form offers no minting on a work that holds one.
+  DOIs minted by 0.x versions have no record and are treated the same way; see "DOIs minted before this table existed" in docs/CONFIGURATION.md.
 - **A work awaiting approval keeps a draft DOI.** Registering is permanent, so the DOI moves
   forward only once the work is approved. This is read from the workflow as well as the work,
   because Hyrax announces a deposit before it saves the work as inactive.
@@ -47,7 +47,20 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
 - **`hyrax:doi:add_to_work_type` recognizes forms built on `PcdmObjectForm`**, which Hyrax now
   generates, and can be run again without repeating lines.
 - **Other identifiers in the same attribute are kept.** With `holds_doi_in :identifier`, minting
-  replaced every value on the work with the DOI.
+  replaced every value on the work with the DOI, and saving the deposit form kept only the first
+  value. The DOI tab now shows and replaces only the DOIs.
+- **A status chosen after reserving a DOI is the one saved.** The reserved draft status came
+  later in the form than the status choices, and Rails keeps the last value, so the draft won.
+- **Plain names from `creator_extractor` are wrapped as DataCite creators**, as the
+  documentation and generated initializer always showed.
+- **A resource type DataCite does not list is sent as `Other`**, with the work's own value
+  alongside, rather than as given. DataCite accepts only its own list of general types.
+- **DOIs are matched without regard to case.** A reserved DOI entered in different capitals was
+  not claimed and was recorded as someone else's.
+- **An application's own `doi.yaml` overrides the gem's.** The gem added its path ahead of the
+  application's, and the first match wins.
+- **The deposit form calls an existing DOI's choices its status**, rather than offering to
+  mint a new DOI for a work that already has one.
 - **A reserved DOI belongs to whoever reserved it.** Any depositor who knew one could enter it on
   their own work and take it. It can now be used only by the work it was reserved from, or by a
   new work from the same depositor. The table has two new columns, `reserved_by` and
@@ -72,21 +85,21 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
   nothing but a prefix. The identifier record is written before the work exists, so it carried
   no `resource_id` and nothing linked the two: no sync ever ran, and the orphan sweep would
   have seen a reservation that was in fact used. The first save holding that DOI now claims
-  the record, and describing a DOI a work already holds no longer requires a minting intent —
+  the record, and describing a DOI a work already holds no longer requires a minting intent:
   `Hyrax::DOI::MintingPolicy#updatable?` governs updates, `mintable?` still governs creation,
   so a work type excluded from minting is still never touched.
 - **`Hyrax::DOI.config` is reset between examples.** Any spec that configured a restrictive
   minting policy or a stub credential store leaked into every example after it, so failures
   depended on run order.
 - **A reserved DOI is shown and saved.** "Reserve a DOI now" wrote the identifier into the
-  existing-DOI input, which sits in a different mode panel — so the depositor saw only a
+  existing-DOI input, which sits in a different mode panel, so the depositor saw only a
   disabled button, and because the mint mode discards that panel's value, the reservation was
   created at DataCite and then dropped on save. It now has its own readonly field beside the
-  button, revealed when the DOI arrives and submitted with the work, with a copy button —
+  button, revealed when the DOI arrives and submitted with the work, with a copy button, because
   reserving a DOI early exists so it can be pasted into a document before upload.
 - **The tab's buttons reach the routes the application serves.** The views built their URLs
   with `Engine.routes.url_helpers`, which resolves against the engine's own route set and so
-  ignores where the host mounted it — the autofill and reserve-a-DOI buttons both
+  ignores where the host mounted it. The autofill and reserve-a-DOI buttons both
   posted to paths nothing served. They now use the mounted `hyrax_doi` proxy, so any mount
   point works. The suite mounts the engine for every spec type rather than only feature
   specs, which is why no view spec could catch this.
@@ -97,33 +110,33 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
 - **A DOI entered on the deposit form is saved, and a minted one is recorded.** The form
   concerns delegated readers to the work but declared no writable property, so
   `ResourceForm` discarded `doi` and `doi_status_when_public` on submit; nothing created a
-  `PersistentIdentifier` row, so `doi_state` was always nil, the sync job — which returns
-  early unless a minted record exists — never ran, and a reserved draft DOI existed only at
+  `PersistentIdentifier` row, so `doi_state` was always nil, the sync job (which returns
+  early unless a minted record exists) never ran, and a reserved draft DOI existed only at
   DataCite. Minting now writes a record through `Hyrax::DOI::IdentifierRecorder`, which also
   keeps the work's DOI attribute in step for indexing and display.
 - **The DOI tab's three modes no longer submit each other's values.** A hidden panel still
   posts its inputs, so a depositor who typed a DOI and then chose to mint a new one, or to
-  mint nothing, previously sent both. The submitted mode now decides which values apply — and
+  mint nothing, previously sent both. The submitted mode now decides which values apply, and
   never clears a DOI already recorded on the work.
 - **`a DOI-enabled form` and `a DataCite DOI-enabled form` assert round-tripping**, not
   delegation, and assert that `sync` returns the resource Hyrax's save step expects.
   Asserting delegation is what let the missing writer stay green.
-- **A mint request for an unknown work answers 404 in JSON** rather than raising
+- **Reserving a DOI for a work that does not exist answers 404 in JSON** rather than raising
   `Valkyrie::Persistence::ObjectNotFoundError` into a 500 with an HTML body, which the
-  client — reading every response as JSON — could not report.
+  client, reading every response as JSON, could not report.
 - **`doi_value=` tolerates an attribute that holds one value.** The
   `PersistentIdentifier` record is the source of truth and callers pass an array, which
   `Valkyrie::Types::Strict::String` rejects; the first value is written instead of the sync
   failing.
 - **CI starts only the `web` service, and each shard gets its own Docker project.** `web`
   and `worker` share two volumes and both create the same directories in them at boot, so
-  starting the pair raced and one died with `mkdir ...: file exists` — the container never
+  starting the pair raced and one died with `mkdir ...: file exists`, so the container never
   came up, so no specs ran. Specs enqueue with the `:test` adapter and need no worker.
 - **Both generators work on a Valkyrie application.** `hyrax:doi:install` wrote four
   registrar settings removed in this rewrite, so a freshly installed app raised on boot,
   and it injected a helper module the engine has wired itself since the DOI tab landed.
   `hyrax:doi:add_to_work_type` anchored its insertions on `include ::Hyrax::WorkBehavior`
-  and `Hyrax::Forms::WorkForm`, neither of which a Valkyrie work type contains — and since
+  and `Hyrax::Forms::WorkForm`, neither of which a Valkyrie work type contains, and since
   `insert_into_file` only warns on a missing anchor, it reported success while changing
   nothing. It no longer touches presenters, because a Valkyrie work type has none.
 - **`hyrax:doi:install` now installs the migration**, rather than leaving a separate step an
@@ -133,26 +146,26 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
   writing a migration. It had no spec; it does now.
 - **The SolrDocument reads `doi_ssim`, not `doi_ssi`.** Nothing has ever written `doi_ssi`,
   so `solr_document.doi` returned nil for every work and the DOI never reached a show page.
-  It also exposes `doi_state` now, which the renderer needs to suppress a draft.
+  It also exposes `doi_state` now, which the show page uses to leave out a draft.
 - `doi_status` reads the state DataCite reported, falling back to the depositor's intent
   when nothing is registered yet, rather than recomputing state from intent and visibility.
 - **`create_draft_doi` is a POST, not a GET**, and the controller renders JSON rather than
   executable JavaScript. Reserving an identifier has a side effect at DataCite, so a
   browser prefetch or a crawler must not be able to trigger it.
-- **The DOI tab is organized around one choice.** It presented four controls in a flat list —
-  two adjacently placed buttons both mentioning DOIs, and status options named only `Draft` /
-  `Registered` / `Findable` — with nothing saying which combination a depositor wanted. It now
+- **The DOI tab is organized around one choice.** It presented four controls in a flat list
+  (two adjacently placed buttons both mentioning DOIs, and status options named only `Draft` /
+  `Registered` / `Findable`), with nothing saying which combination a depositor wanted. It now
   offers three mutually exclusive situations (mint nothing, record a DOI the work already has,
   mint a new one) and reveals only the chosen one's controls, in CSS rather than JavaScript.
   Each minting option says what it does and whether it can be undone.
-- **The DOI tab's inline `<script>` is gone**, replaced by `hyrax/doi/doi_form.js` —
+- **The DOI tab's inline `<script>` is gone**, replaced by `hyrax/doi/doi_form.js`:
   vanilla JS, event-delegated, reading `data-` attributes. The old handler used the
   jquery-ujs `ajax:beforeSend` signature `(e, xhr, settings)` while the stack ships
   rails-ujs, which passes a single event: `settings` was always undefined, so the DOI was
   never appended to the autofill request.
 - **The missing-required-fields warning is data-driven.** It read four hardcoded selectors,
   including `.x_creator`, which silently matches nothing in a repository with no `creator`
-  field — so the warning never fired there. The fields now come from the serializer.
+  field, so the warning never fired there. The fields now come from the serializer.
 - **Which DOI intents are offered depends on what DataCite reports**, not on the intent
   field. The old partial disabled options from `doi_status_when_public`, its own TODO noting
   it should use real DataCite state; that state now lives on the PID record.
@@ -168,8 +181,8 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
   DataCite rejection.
 - **`DataCiteRegistrar.prefix=`, `.username=`, `.password=`, and `.mode=` are gone.**
   Credentials are now held per registrar instance and resolved per call. Those were
-  `class_attribute`s, which are process-wide: two Sidekiq threads serving different tenants
-  could overwrite each other's credentials mid-flight. Configure a credential store instead.
+  `class_attribute`s, which are process-wide: two Sidekiq threads using different
+  credentials could overwrite each other's mid-flight. Configure a credential store instead.
 - `:doi_minting` is now actually consulted before registering. The check was previously
   stubbed to always return true.
 - Work types now carry `doi` as a Valkyrie attribute instead of an ActiveFedora
@@ -189,9 +202,9 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
   off), `allinson` (Postgres metadata, flex on), `sirenia` (Fedora metadata/storage), and
   `freyja` (dassie with `VALKYRIE_TRANSITION=true`, the only target with Wings loaded). CI
   runs all four.
-- The Hyrax submodule tracks `main` rather than a release tag. The released `hyrax-v5.3.0`
-  cannot boot — `Hyrax::Forms::ResourceForm` includes `CompoundFieldBehavior`, but the tag
-  omits the file defining it. Pin to a release tag once a fixed one ships.
+- The Hyrax submodule tracks `main` rather than a release tag. Hyrax 5.3.0 cannot boot:
+  `Hyrax::Forms::ResourceForm` includes `CompoundFieldBehavior`, but the tag omits the file
+  defining it. The gem has not been tested against 5.3.1, 5.3.2 or 5.4.0.
 - `erb` is pinned to `~> 4.0`, matching Hyrax. Left unpinned, bundler resolves erb 6, whose
   `ERB.new` signature `sprockets 3.7.2` cannot call.
 - `config.fixture_path=` replaced with `fixture_paths` (removed in RSpec Rails 7).
@@ -201,17 +214,17 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
 ### Added
 
 - `Hyrax::Renderers::DOIAttributeRenderer`, which links a DOI to its resolver on the show
-  page and **withholds a draft**, since a draft is reserved but does not resolve — a linked
-  one would be a dead link. It lives in Hyrax's namespace, and is named `DOI` rather than
+  page, and `Hyrax::DOI::AttributesHelper`, which **leaves a draft off the page**, since a
+  draft is reserved but does not resolve. The renderer lives in Hyrax's namespace, and is named `DOI` rather than
   `Doi`, because `find_renderer_class` turns `render_as: doi` into a `Renderers.const_get`
   and the engine's `DOI` acronym inflection governs what that name camelizes to.
 - `Hyrax::DOI::DOIResolver` and a working **Autofill from DOI** button, filling a deposit
   form from metadata already published for an existing DOI. This reads someone else's
-  identifier to save retyping — it mints nothing, and a DOI recorded this way is
+  identifier to save retyping. It mints nothing, and a DOI recorded this way is
   `origin: external`, which the sync listener never pushes metadata to.
 
   Metadata comes from doi.org content negotiation as CSL JSON, so **any registration
-  agency resolves, not just DataCite** — a CrossRef DOI for a published article is the
+  agency resolves, not just DataCite**: a CrossRef DOI for a published article is the
   common thing to paste. (DataCite's own media type returns 406 for a CrossRef DOI, which
   is why CSL JSON is the transport.) Only the `issued` date is read: CrossRef also sends
   `published`, `published-print`, and `published-online`, which disagree with each other.
@@ -220,10 +233,11 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
   Subscribed to `object.metadata.updated` **and `object.acl.updated`**: embargo and lease
   release change permissions without saving metadata, so they publish only the latter, and
   a work whose intent is *findable* would otherwise sit at `registered` forever after
-  release — exactly the case a depositor chose *findable* for.
+  release, which is exactly the case a depositor chose *findable* for.
 
-  It only ever updates. Editing a work with no DOI mints nothing, and an identifier with
-  `origin: external` is left alone, since it belongs to whoever issued it.
+  It mints only for a work whose depositor chose a status and that has no DOI yet; otherwise
+  it updates DOIs this repository minted. An identifier with `origin: external` is left
+  alone, since it belongs to whoever issued it.
 - `DataCiteRegistrar.state_unreachable?`, which the form uses to close off intents a DOI
   can no longer reach. Past draft, DataCite transitions are one-way: a registered or
   findable DOI is a public promise that the identifier resolves, so it can be hidden but
@@ -233,7 +247,7 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
   repository actually uses.
 - The engine registers its own registrar and wires its own helpers, so installing the gem
   is enough. Hyrax ships an empty registrar hash, and the install generator only writes the
-  registrar into a host initializer and the helpers into the host's `HyraxHelper` — easy to
+  registrar into a host initializer and the helpers into the host's `HyraxHelper`. Those steps are easy to
   skip, and both minting and the DOI tab are then silently unavailable.
 - `Hyrax::DOI::MintingPolicy`, deciding whether a work should get a DOI. The registrar
   consults it rather than checking inline, so a repository can restrict minting to
@@ -258,7 +272,7 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
     datacite_mapping: creators
   ```
 
-  Values that must be derived rather than read come from a configured extractor instead —
+  Values that must be derived rather than read come from a configured extractor instead:
   a repository with no `creator` field can build creators from its typed-role
   contributors:
 
@@ -272,15 +286,15 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
   caller can say so before DataCite rejects the submission.
 - `Hyrax::DOI::CredentialStore`, the seam credentials are read through. Defaults to
   `EnvCredentialStore` (`DATACITE_PREFIX`, `DATACITE_USERNAME`, `DATACITE_PASSWORD`,
-  `DATACITE_MODE`), which is enough for a single-tenant application:
+  `DATACITE_MODE`). An application that keeps credentials elsewhere supplies its own:
 
   ```ruby
   Hyrax::DOI.configure do |config|
-    config.credential_store = MyTenantAwareStore.new
+    config.credential_store = MyCredentialStore.new
   end
   ```
 
-  The gem ships no persistence model — a host that already stores provider credentials
+  The gem ships no persistence model: a host that already stores provider credentials
   should not be handed a second place to keep them.
 - `CredentialStore.field_schema_for('datacite')`, describing the fields a provider needs
   (including which are secret and which offer fixed choices), so an admin form can render
@@ -298,7 +312,7 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
   ```
 
   Read it back with `doi_value` regardless of the name. Where the host already declares
-  the attribute — from a metadata profile, a YAML schema, or its own DOI support — that
+  the attribute, from a metadata profile, a YAML schema, or its own DOI support, that
   declaration wins and the gem does not redeclare it.
 - `Hyrax::DOI::Indexers::DOIIndexer`, emitting `doi_ssim`, `doi_tesim`,
   `doi_status_when_public_ssi`, and `doi_state_ssi`. A no-op where a schema loader
@@ -315,7 +329,7 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
 - `Hyrax::DOI::PersistentIdentifier`, one row per identifier per resource. Replaces storing a
   DOI in a single overwritable attribute, so a resource can hold several identifiers at once
   (a DOI and a RAiD, say), each with its own state and sync history. Install the table with
-  `rails g hyrax:doi:migrations` — the gem ships a generator rather than a migration.
+  `rails g hyrax:doi:migrations`; the gem ships a generator rather than a migration.
 - `Hyrax::DOI::RegistrationResult`, returned from `register!`. Carries state, errors, and the
   raw provider response, so a caller can tell a skip from a failure and record what happened.
 - `Hyrax::DOI.config.default_providers`, mapping each scheme to the provider that mints it
@@ -327,24 +341,21 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
 
 - **The ActiveFedora-era specs are gone**, rewritten against Valkyrie or removed where a
   Valkyrie spec already covered the same ground. Every one of them was excluded from every
-  run, so none had executed since the port began — and each referenced code this rewrite
+  run, so none had executed since the port began, and each referenced code this rewrite
   removed (`GenericWork`, `Hyrax::GenericWorkForm`, `DataCiteRegistrar.prefix=`,
   `Bolognese::Metadata`, `HelperBehavior`), so none would have passed if re-enabled.
 
-  One spec stays tagged: `add_to_work_type_generator_spec`, which drives the generator
-  against a host `GenericWork`. The generators are rewritten for Valkyrie along with it.
-
   `a DOI-enabled model`, one of the shared examples that ship for adopters, was asserting
-  ActiveModel validations and `work.to_solr`, neither of which a Valkyrie resource has; it
-  now checks the attribute and registrar contract, and the suite runs it so it cannot drift
-  again.
+  ActiveModel validations and `work.to_solr`, neither of which a Valkyrie resource has. It
+  now checks that a work stores its DOI where it says and names a registrar Hyrax knows, and
+  the suite runs it so it cannot drift again.
 
 ### Removed
 
 - **The `_attribute_rows.html.erb` override**, a copy of Hyrax 2.9's markup carried so that
   one line could add a DOI row. Hyrax's own partial is now driven by each field's `view:`
   block, so the copy was overriding profile-driven rendering with a hardcoded 2.9 field
-  list — a work's own metadata profile decided nothing. The DOI row now comes from
+  list, so a work's own metadata profile decided nothing. The DOI row now comes from
   `config/metadata/doi.yaml`.
 - **`Hyrax::DOI::WorkShowHelper` and `render_doi?`.** The renderer decides whether a DOI is
   shown, and `render_doi?` checked class ancestry, which a metadata profile does not touch.
@@ -353,7 +364,7 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
   force attribute persistence before enqueuing. A publisher listener needs neither.
 - **`Hyrax::DOI::RegisterDOIJob`, replaced by `SyncDOIJob`.** It went through
   `Hyrax::Identifier::Dispatcher`, whose `assign_for` overwrites the identifier attribute,
-  so a work could hold only one identifier — and it bypasses the transaction, so Solr was
+  so a work could hold only one identifier, and it bypasses the transaction, so Solr was
   never reindexed. The new job takes a resource id rather than a serialized work: what to
   send DataCite is whatever is true when the job runs, and the provider comes from the
   identifier's own record, so a second provider needs no rewiring.
@@ -364,12 +375,12 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
   `Bolognese::Writers::HyraxWorkWriter`. DataCite REST v2 accepts JSON directly, so the XML
   crosswalk has no remaining purpose, and autofill moves to doi.org content negotiation.
   Drops 28 transitive dependencies.
-- The exact `addressable` 2.8.1 pin, which existed to work around postrank-uri#49 — fixed in
+- The exact `addressable` 2.8.1 pin, which existed to work around postrank-uri#49, fixed in
   postrank-uri 1.1.
 - The ActiveFedora-only `docker-compose.yml` and its committed `Gemfile.dassie.lock`. The
   dassie app is still used, but only via the `freyja` target, which runs it with
   `VALKYRIE_TRANSITION=true` so writes come back as Valkyrie.
-- `chromedriver-helper` development dependency — unmaintained since 2019 and incompatible with
+- `chromedriver-helper` development dependency, unmaintained since 2019 and incompatible with
   current Chrome. The test apps' `chrome` service is used instead.
 - The `simplecov` version pin (`0.17.1`), which existed to work around a long-since-resolved
   cc-test-reporter issue.
@@ -399,5 +410,18 @@ Last ActiveFedora-based release. See the git history for changes prior to this c
 | DataCite MDS API (XML) | DataCite REST API v2 (JSON:API) with explicit `event` transitions |
 | `bolognese` for crosswalking | A direct DataCite serializer; autofill via doi.org content negotiation |
 | Registration state inferred from `doi_status_when_public` | State stored on the PID record; the work keeps *intent* only |
+
+To upgrade a Valkyrie application:
+
+1. Delete the `Hyrax.config.identifier_registrars =` line and the
+   `Hyrax::DOI::DataCiteRegistrar.mode=`, `prefix=`, `username=`, and `password=` lines from
+   `config/initializers/hyrax-doi.rb`. The setters no longer exist, and the engine registers
+   the registrar itself, so the application does not boot with them. Set the `DATACITE_*` environment variables, or a
+   credential store, instead (see [docs/CONFIGURATION.md](docs/CONFIGURATION.md)).
+2. Delete `include Hyrax::DOI::HelperBehavior` from `app/helpers/hyrax_helper.rb`. The module
+   is gone; the engine adds its helpers itself.
+3. Run `rails g hyrax:doi:migrations` and `rails db:migrate` to add the identifier table.
+4. To keep updating DOIs that 0.x minted, record them as minted (see "DOIs minted before this
+   table existed" in docs/CONFIGURATION.md).
 
 For ActiveFedora applications, stay on the `0.3-stable` branch.
