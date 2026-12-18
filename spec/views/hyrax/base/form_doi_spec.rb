@@ -5,6 +5,7 @@ RSpec.describe 'hyrax/base/_form_doi', type: :view do
   let(:work) do
     Struct.new(:doi, :doi_status_when_public, :doi_state, :doi_registrar, keyword_init: true) do
       def doi_values_for_form = Array(doi)
+      def current_doi = Array(doi).first
     end
   end
   let(:model) { work.new(doi: [], doi_status_when_public: nil, doi_state: nil, doi_registrar: 'datacite') }
@@ -298,6 +299,58 @@ RSpec.describe 'hyrax/base/_form_doi', type: :view do
       expect(rendered).to have_selector('[data-doi-status-radio]', visible: :all)
       expect(rendered).to have_no_text(I18n.t('hyrax.doi.form.modes.mint.title'))
       expect(rendered).to have_text(I18n.t('hyrax.doi.form.modes.minted.title'))
+    end
+  end
+
+  describe 'replacing a reserved DOI' do
+    let(:input) { Capybara.string(rendered).find('[data-doi-input]', visible: :all) }
+
+    it 'warns before the reserved DOI a work holds is replaced' do
+      model.doi = ['10.5072/abc']
+      model.doi_state = 'draft'
+
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(input['data-doi-reserved-draft']).to eq '10.5072/abc'
+      expect(Capybara.string(rendered).find('[data-doi-tab]')['data-doi-replace-reserved-warning'])
+        .to eq I18n.t('hyrax.doi.form.existing.replace_reserved_confirm')
+    end
+
+    it 'names the stored DOI when the form is shown again with another one typed in' do
+      model.doi = ['10.5072/abc']
+      model.doi_state = 'draft'
+      form.define_singleton_method(:doi) { ['10.1038/typed'] }
+
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(input['data-doi-reserved-draft']).to eq '10.5072/abc'
+    end
+
+    it 'does not warn when the shown DOI is not the reserved one' do
+      model.doi = ['10.1038/elsewhere', '10.5072/abc']
+      model.doi_state = 'draft'
+      model.define_singleton_method(:current_doi) { '10.5072/abc' }
+
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(input['data-doi-reserved-draft']).to be_nil
+    end
+
+    it 'does not warn about a DOI past draft, which cannot be replaced' do
+      model.doi = ['10.5072/abc']
+      model.doi_state = 'findable'
+
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(input['data-doi-reserved-draft']).to be_nil
+    end
+
+    it 'does not warn about a DOI from elsewhere' do
+      model.doi = ['10.5072/abc']
+
+      render partial: 'hyrax/base/form_doi', locals: { f: builder }
+
+      expect(input['data-doi-reserved-draft']).to be_nil
     end
   end
 

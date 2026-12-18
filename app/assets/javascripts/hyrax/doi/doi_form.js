@@ -166,6 +166,57 @@
         });
     });
 
+    // A reserved DOI is a draft, so replacing it is allowed, but the reservation is then
+    // left unused. Confirms first, in the two ways that happens.
+    function confirmReplacing(container, reserved) {
+        var template = container.getAttribute('data-doi-replace-reserved-warning') || '';
+        return window.confirm(template.replace('%{doi}', reserved));
+    }
+
+    function sameDoi(a, b) {
+        return a.trim().toLowerCase() === b.trim().toLowerCase();
+    }
+
+    // A DOI reserved on this form is dropped when the work records an existing DOI instead,
+    // whatever is typed, so the warning comes when that mode is chosen.
+    document.addEventListener('change', function(event) {
+        var radio = event.target.closest('#doi_mode_existing');
+        if (!radio || !radio.checked) return;
+        var container = radio.closest('[data-doi-tab]');
+        var reservedInput = container && container.querySelector('[data-doi-reserved-input]');
+        if (!reservedInput || !reservedInput.value) return;
+        if (confirmReplacing(container, reservedInput.value)) return;
+
+        var mint = container.querySelector('#doi_mode_mint');
+        if (mint) mint.checked = true;
+    });
+
+    // A draft the work already holds is replaced by entering another DOI in its place.
+    // Clearing the field is not a replacement: saving restores the work's recorded DOI.
+    document.addEventListener('focusin', function(event) {
+        var input = event.target.closest('[data-doi-input]');
+        if (input) input.setAttribute('data-doi-previous', input.value);
+    });
+
+    document.addEventListener('change', function(event) {
+        var input = event.target.closest('[data-doi-input]');
+        if (!input) return;
+        var container = input.closest('[data-doi-tab]');
+        var reserved = input.getAttribute('data-doi-reserved-draft');
+        if (!container || !reserved) return;
+
+        var previous = input.getAttribute('data-doi-previous') || '';
+        var value = input.value.trim();
+        if (!value || sameDoi(value, reserved) || sameDoi(value, previous)) return;
+        if (previous && !sameDoi(previous, reserved)) return;
+
+        if (confirmReplacing(container, reserved)) {
+            input.setAttribute('data-doi-previous', input.value);
+        } else {
+            input.value = reserved;
+        }
+    });
+
     // Warn before saving a work whose DOI is meant to reach a state DataCite validates
     // while fields it requires are blank. Drafts need no metadata, so they are exempt.
     document.addEventListener('click', function(event) {

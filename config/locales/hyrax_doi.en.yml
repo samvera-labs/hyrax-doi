@@ -56,6 +56,9 @@ en:
           field_label: Existing DOI
           field_hint: >-
             Enter just the part after the resolver, for example 10.1038/nature12373.
+          replace_reserved_confirm: >-
+            This work will no longer use its reserved DOI, %{doi}. The reserved DOI stays a
+            draft at DataCite and does not resolve. Continue?
 
         autofill:
           label: Fill in this form from that DOI

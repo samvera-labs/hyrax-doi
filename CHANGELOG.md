@@ -213,6 +213,10 @@ Work toward 1.0.0: a Valkyrie-native, flexible-metadata-aware rewrite. See the n
 
 ### Added
 
+- **A warning before a reserved DOI is replaced.** Entering a different DOI in place of a
+  reserved draft the work holds, or choosing to record an existing DOI after reserving one on
+  the same form, asks for confirmation first. The replacement is allowed, but the reserved DOI
+  is then left as an unused draft at DataCite.
 - `Hyrax::Renderers::DOIAttributeRenderer`, which links a DOI to its resolver on the show
   page, and `Hyrax::DOI::AttributesHelper`, which **leaves a draft off the page**, since a
   draft is reserved but does not resolve. The renderer lives in Hyrax's namespace, and is named `DOI` rather than
