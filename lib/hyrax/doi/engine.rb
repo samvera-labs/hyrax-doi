@@ -38,12 +38,15 @@ module Hyrax
       end
 
       # Lets a non-flex application `include Hyrax::Schema(:doi)` and pick up
-      # config/metadata/doi.yaml from this gem. Unshifted so the application can still
-      # shadow it with its own doi.yaml -- first match wins.
+      # config/metadata/doi.yaml from this gem. Added after the application's root because
+      # the first match wins, so the application can still shadow it with its own doi.yaml.
       initializer 'hyrax_doi.schema_search_path' do
         root = Hyrax::DOI::Engine.root
         paths = Hyrax.config.schema_loader_config_search_paths
-        paths.unshift(root) unless paths.include?(root)
+        next if paths.include?(root)
+
+        app_index = paths.index { |path| path.to_s == Rails.root.to_s }
+        app_index ? paths.insert(app_index + 1, root) : paths.push(root)
       end
 
       # to_prepare rather than after_initialize so the prepend survives a dev reload,
