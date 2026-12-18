@@ -1,4 +1,8 @@
+<%# A form shown again after a failed save carries the DOI reserved on it, which belongs in
+    the reserved field rather than the existing-DOI one. %>
+<% reserved_value = f.object.try(:doi_reserved).presence %>
 <% doi_value = Array(f.object.doi).first %>
+<% doi_value = nil if reserved_value && doi_value == reserved_value %>
 <%# The same check the server makes before minting, so a work type the repository excluded,
     or one with no registrar, is not offered a DOI it would never get. %>
 <% minting_enabled = Hyrax::DOI.config.minting_policy.updatable?(f.object.model) %>
@@ -13,6 +17,9 @@
     keeps the choice. %>
 <% stored_doi = Array.wrap(f.object.model.try(:doi_value)).first %>
 <% offers_minting = minting_enabled && supports_status && !(stored_doi.present? && current_state.blank?) %>
+<%# The tab shows the first DOI the work holds, which is not always the one its record is for. %>
+<% reserved_draft = stored_doi if current_state == 'draft' &&
+                                  stored_doi.to_s.casecmp?(f.object.model.try(:current_doi).to_s) %>
 <% param_key = f.object.model_name.param_key %>
 <% text_scope = minting_enabled && supports_status ? 'hyrax.doi.form' : 'hyrax.doi.form.record_only' %>
 <% chosen_status = f.object.try(:doi_requested_state).presence %>
@@ -32,14 +39,15 @@
     ignores where the host mounted it. %>
 
 <%# Included here rather than left to the host's application.js and .css, so the tab works
-    on install. The stylesheet drives the mode disclosure; the script warns before saving a
-    work whose DOI needs fields that are blank. %>
+    on install. The stylesheet drives the mode disclosure; the script powers the reserve and
+    copy buttons and the warnings. %>
 <%= stylesheet_link_tag 'hyrax/doi/doi_form', media: 'all' %>
 <%= javascript_include_tag 'hyrax/doi/doi_form' %>
 
 <div data-doi-tab
      data-doi-required-fields="<%= doi_required_fields(f.object).to_json %>"
-     data-doi-missing-warning="<%= t('hyrax.doi.form.missing_required_confirm') %>">
+     data-doi-missing-warning="<%= t('hyrax.doi.form.missing_required_confirm') %>"
+     data-doi-replace-reserved-warning="<%= t('hyrax.doi.form.existing.replace_reserved_confirm') %>">
   <p class="form-text"><%= t("#{text_scope}.intro") %></p>
   <p class="form-text"><%= t("#{text_scope}.saved_note") %></p>
 
@@ -52,6 +60,16 @@
         selected before and the work would mint anyway. %>
     <% if minting_enabled && supports_status %>
       <%= f.hidden_field :doi_requested_state, value: '', id: nil %>
+
+      <%# A reserved DOI chosen for minting with no status picked would otherwise save no
+          intent, leaving nothing to say the DOI is a draft that must not be linked. Disabled
+          until a reservation succeeds. Placed before the status radios because Rack keeps
+          the last value of a repeated field, so a status the depositor picks still wins. %>
+      <% if doi_value.blank? %>
+        <%= hidden_field_tag "#{param_key}[doi_requested_state]", 'draft',
+                             id: nil, disabled: reserved_value.nil?,
+                             data: { 'doi-reserved-intent': true } %>
+      <% end %>
     <% end %>
 
     <div class="doi-modes">
@@ -87,7 +105,8 @@
             <%= text_field_tag "#{param_key}[doi][]", doi_value,
                                id: "#{param_key}_doi",
                                placeholder: '10.1038/nature12373',
-                               data: { 'doi-input': true } %>
+                               data: { 'doi-input': true,
+                                        'doi-reserved-draft': reserved_draft } %>
           </div>
           <p class="doi-hint"><%= t('hyrax.doi.form.existing.field_hint') %></p>
 
@@ -138,6 +157,53 @@
               <p class="doi-permanent-note">
                 <%= t('hyrax.doi.form.status.permanent_note_html').html_safe %>
               </p>
+
+              <% if doi_value.blank? %>
+                <div class="doi-reserve">
+                  <div class="doi-reserve__row">
+                    <button type="button"
+                            class="btn btn-outline-secondary btn-sm"
+                            data-doi-draft-button
+                            <%= 'disabled' if reserved_value %>
+                            data-doi-url="<%= hyrax_doi.create_draft_doi_path(work_id: (f.object.id if f.object.persisted?)) %>"
+                            data-doi-working="<%= t('hyrax.doi.form.draft.working') %>"
+                            data-doi-error="<%= t('hyrax.doi.form.draft.error') %>">
+                      <%= t('hyrax.doi.form.draft.label') %>
+                    </button>
+                    <p class="doi-reserve__help"><%= t('hyrax.doi.form.draft.help_html').html_safe %></p>
+                  </div>
+
+                  <%# Submitted as well as shown: a reservation left out of the form is created
+                      at DataCite and then abandoned when the work saves without it. %>
+                  <div class="doi-reserved" data-doi-reserved <%= 'hidden' unless reserved_value %>>
+                    <%= label_tag "#{param_key}_doi_reserved",
+                                  t('hyrax.doi.form.draft.reserved_label'),
+                                  class: 'font-weight-bold d-block' %>
+                    <div class="doi-reserved__row">
+                      <div class="doi-input-group">
+                        <span class="doi-input-group__prefix">https://doi.org/</span>
+                        <%# Its own parameter, not doi[]: a value in the existing-DOI panel is
+                            a leftover once the depositor picks another mode, but a reserved
+                            DOI is real wherever it was entered, so the two cannot share a
+                            key and be told apart. %>
+                        <%= text_field_tag "#{param_key}[doi_reserved]", reserved_value,
+                                           id: "#{param_key}_doi_reserved",
+                                           readonly: true,
+                                           data: { 'doi-reserved-input': true } %>
+                      </div>
+                      <button type="button"
+                              class="btn btn-outline-secondary btn-sm"
+                              data-doi-copy-button
+                              data-doi-copied="<%= t('hyrax.doi.form.draft.copied') %>">
+                        <%= t('hyrax.doi.form.draft.copy') %>
+                      </button>
+                    </div>
+                    <p class="doi-hint"><%= t('hyrax.doi.form.draft.reserved_hint') %></p>
+                  </div>
+
+                  <span class="form-text" data-doi-status aria-live="polite"></span>
+                </div>
+              <% end %>
             </fieldset>
           </div>
         </div>

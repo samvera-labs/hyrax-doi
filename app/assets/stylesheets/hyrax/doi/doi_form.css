@@ -124,6 +124,7 @@
   background: transparent;
 }
 
+/* Matches .doi-reserve__help, so every supporting note in the tab reads the same way. */
 .doi-hint {
   margin: 6px 0 0;
   font-size: 13px;
@@ -196,4 +197,36 @@
   font-size: 13.5px;
   line-height: 1.5;
   color: #4d3c07;
+}
+
+.doi-reserve {
+  margin: 18px 0 0;
+  padding: 14px 0 0;
+  border-top: 1px solid #e3e6ea;
+}
+
+.doi-reserve__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.doi-reserved {
+  margin: 14px 0 0;
+}
+
+.doi-reserved__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.doi-reserve__help {
+  margin: 0;
+  flex: 1 1 260px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #6c757d;
 }
