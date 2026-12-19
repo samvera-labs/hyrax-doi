@@ -15,6 +15,10 @@ Rails.application.routes.default_url_options[:host] = 'www.example.com'
 Rails.application.routes.append { mount Hyrax::DOI::Engine, at: '/doi', as: 'hyrax_doi' }
 Rails.application.reload_routes!
 
+# Every test app, not only freyja, so a translation key the DOI views look up and the
+# locale file lacks fails here rather than rendering as a missing-translation span.
+ActionView::Helpers::TranslationHelper.raise_on_missing_translations = true
+
 # Add additional requires below this line. Rails is not loaded until this point!
 # For testing generators
 require 'ammeter/init'
