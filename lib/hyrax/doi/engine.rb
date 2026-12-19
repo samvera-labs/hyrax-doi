@@ -72,6 +72,19 @@ module Hyrax
         end
       end
 
+      # Drawn after the application's own routes, so an application that already mounts the
+      # engine keeps its mount rather than failing on a second route named hyrax_doi. An
+      # application whose routes end in a catch-all has to mount it above that route itself.
+      def self.mount_routes(route_set)
+        route_set.append do
+          mount Hyrax::DOI::Engine, at: '/doi', as: 'hyrax_doi' unless route_set.named_routes.key?(:hyrax_doi)
+        end
+      end
+
+      initializer 'hyrax_doi.routes' do |app|
+        Hyrax::DOI::Engine.mount_routes(app.routes)
+      end
+
       initializer 'hyrax_doi.schema_search_path' do
         Hyrax::DOI::Engine.add_schema_search_path
       end
