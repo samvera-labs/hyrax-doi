@@ -22,6 +22,11 @@ module Hyrax
         doi_value.filter_map { |value| Hyrax::DOI::DOIName.parse(value) }
       end
 
+      # The DOI to register or update: one we minted, over one issued elsewhere.
+      def current_doi
+        doi_record&.value || held_dois.first
+      end
+
       # Callers pass an array, since the PersistentIdentifier record is the source of truth
       # and a resource may hold several identifiers. Where the host declared doi to hold one
       # value and reject an array, write the first value rather than letting the type error
@@ -32,6 +37,25 @@ module Hyrax
         self.doi = value
       rescue Dry::Types::CoercionError
         self.doi = Array.wrap(value).first
+      end
+
+      def persistent_identifiers
+        return Hyrax::DOI::PersistentIdentifier.none if id.blank?
+
+        Hyrax::DOI::PersistentIdentifier.for_resource(id)
+      end
+
+      def doi_record
+        return nil if id.blank?
+
+        Hyrax::DOI::PersistentIdentifier.held_by(self)
+      end
+
+      # What the provider last reported, as distinct from doi_requested_state, which
+      # is the depositor's intent. The two legitimately differ: a work intended to be
+      # findable stays registered while it is private.
+      def doi_state
+        doi_record&.state
       end
 
       # Override to name the registrar this class mints with.
