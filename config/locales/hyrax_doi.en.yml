@@ -1,0 +1,22 @@
+---
+en:
+  hyrax:
+    doi:
+      property_check:
+        errors:
+          index_key_taken: >-
+            The `%{property}` property is indexed to `%{key}`, which the DOI gem writes itself.
+            Remove `%{key}` from its indexing.
+          requested_state_multiple: >-
+            The `doi_requested_state` property must hold a single value. In a metadata profile,
+            give it `data_type: string` and `cardinality: { maximum: 1 }`. In a schema, give it
+            `multiple: false`, and on a work class, a single-valued type.
+        warnings:
+          doi_not_rendered: >-
+            The `doi` property is not displayed with `render_as: doi`, so a draft DOI would show
+            as a link that does not resolve. Add `view: { render_as: doi, html_dl: true }`.
+          no_doi: >-
+            No work type has a `doi` property, so DOIs are off for every work type.
+          requested_state_missing: >-
+            %{classes} have a `doi` property but no `doi_requested_state`, so they can show DOIs
+            but cannot mint them.
