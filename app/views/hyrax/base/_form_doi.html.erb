@@ -39,8 +39,8 @@
     ignores where the host mounted it. %>
 
 <%# Included here rather than left to the host's application.js and .css, so the tab works
-    on install. The stylesheet drives the mode disclosure; the script powers the reserve and
-    copy buttons and the warnings. %>
+    on install. The stylesheet drives the mode disclosure; the script powers the reserve,
+    copy and autofill buttons and the warnings. %>
 <%= stylesheet_link_tag 'hyrax/doi/doi_form', media: 'all' %>
 <%= javascript_include_tag 'hyrax/doi/doi_form' %>
 
@@ -110,6 +110,21 @@
           </div>
           <p class="doi-hint"><%= t('hyrax.doi.form.existing.field_hint') %></p>
 
+          <p>
+            <button type="button"
+                    class="btn btn-outline-secondary btn-sm"
+                    data-doi-autofill-button
+                    data-doi-url="<%= hyrax_doi.autofill_path %>"
+                    data-doi-confirm="<%= t('hyrax.doi.form.autofill.confirm') %>"
+                    data-doi-working="<%= t('hyrax.doi.form.autofill.working') %>"
+                    data-doi-error="<%= t('hyrax.doi.form.autofill.error') %>"
+                    data-doi-missing="<%= t('hyrax.doi.form.autofill.missing') %>"
+                    data-doi-empty="<%= t('hyrax.doi.form.autofill.empty') %>"
+                    data-doi-param-key="<%= param_key %>">
+              <%= t('hyrax.doi.form.autofill.label') %>
+            </button>
+            <span class="form-text" data-doi-autofill-status aria-live="polite"></span>
+          </p>
         </div>
       </div>
 

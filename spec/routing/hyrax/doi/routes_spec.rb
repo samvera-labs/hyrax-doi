@@ -9,6 +9,10 @@ RSpec.describe 'DOI routes' do
     expect(get: '/create_draft_doi').not_to be_routable
   end
 
+  it 'reads a DOI for autofill by GET, which changes nothing' do
+    expect(get: '/autofill').to be_routable
+  end
+
   describe 'mounting the engine' do
     def mount_paths(route_set)
       route_set.routes.select { |route| route.name == 'hyrax_doi' }.map { |route| route.path.spec.to_s }
