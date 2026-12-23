@@ -60,6 +60,12 @@ module Hyrax
         Hyrax::DOI::Engine.add_schema_search_path
         Hyrax::DOI::Engine.register_profile_validator
       end
+
+      config.to_prepare do
+        lookup = Hyrax::Indexers::ResourceIndexer.singleton_class
+        mixin = Hyrax::DOI::Indexers::IndexerLookup
+        lookup.prepend(mixin) unless lookup.ancestors.include?(mixin)
+      end
     end
   end
 end

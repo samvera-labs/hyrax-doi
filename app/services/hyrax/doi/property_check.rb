@@ -9,8 +9,8 @@ module Hyrax
     # writes them.
     class PropertyCheck
       # The Solr fields the gem's indexer writes, and the one property allowed to index to
-      # each. Hyrax's schema indexer runs after the gem's, so any other property indexed
-      # to one of these would overwrite it.
+      # each. The gem's indexer writes last, so any other property indexed to one of these
+      # would be silently replaced.
       GEM_INDEX_KEYS = {
         'doi_ssim' => 'doi',
         'doi_tesim' => 'doi',
