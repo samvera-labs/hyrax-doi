@@ -1,0 +1,147 @@
+<% doi_value = Array(f.object.doi).first %>
+<%# The same check the server makes before minting, so a work type the repository excluded,
+    or one with no registrar, is not offered a DOI it would never get. %>
+<% minting_enabled = Hyrax::DOI.config.minting_policy.updatable?(f.object.model) %>
+<%# Asks the work, not the form: the gem gives every work form the field. %>
+<% supports_status = f.object.model.respond_to?(:doi_requested_state=) %>
+<%# What DataCite reports, not what the depositor asked for. A DOI already past draft
+    cannot go back, so those options are closed off. %>
+<% current_state = f.object.model.try(:doi_state) %>
+<% minted = current_state.present? && minting_enabled && supports_status %>
+<%# A saved DOI with no state is one this repository did not mint, so there is nothing to
+    mint. The work's own value, not the form's, so a deposit shown again after a failed save
+    keeps the choice. %>
+<% stored_doi = Array.wrap(f.object.model.try(:doi_value)).first %>
+<% offers_minting = minting_enabled && supports_status && !(stored_doi.present? && current_state.blank?) %>
+<% param_key = f.object.model_name.param_key %>
+<% text_scope = minting_enabled && supports_status ? 'hyrax.doi.form' : 'hyrax.doi.form.record_only' %>
+<% chosen_status = f.object.try(:doi_requested_state).presence %>
+
+<%# Which mode is selected is derived, not stored: a status means minting, a DOI with no
+    status means recording an existing one, neither means no DOI. %>
+<% mode = if chosen_status && offers_minting
+            'mint'
+          elsif doi_value.present?
+            'existing'
+          else
+            'none'
+          end %>
+
+<%# Route helpers here go through the mounted proxy (hyrax_doi.*) rather than
+    Engine.routes.url_helpers, which builds paths against the engine's own route set and so
+    ignores where the host mounted it. %>
+
+<%# Included here rather than left to the host's application.js and .css, so the tab works
+    on install. The stylesheet drives the mode disclosure; the script warns before saving a
+    work whose DOI needs fields that are blank. %>
+<%= stylesheet_link_tag 'hyrax/doi/doi_form', media: 'all' %>
+<%= javascript_include_tag 'hyrax/doi/doi_form' %>
+
+<div data-doi-tab
+     data-doi-required-fields="<%= doi_required_fields(f.object).to_json %>"
+     data-doi-missing-warning="<%= t('hyrax.doi.form.missing_required_confirm') %>">
+  <p class="form-text"><%= t("#{text_scope}.intro") %></p>
+  <p class="form-text"><%= t("#{text_scope}.saved_note") %></p>
+
+  <fieldset class="border-0 p-0 m-0">
+    <legend class="doi-legend"><%= t('hyrax.doi.form.legend') %></legend>
+
+    <%# Blank unless a status radio is checked. The mode radios are presentation only -- they
+        are not the persisted attribute -- and a hidden panel still submits its inputs, so
+        without this a depositor returning to "do not mint" would keep whatever status was
+        selected before and the work would mint anyway. %>
+    <% if minting_enabled && supports_status %>
+      <%= f.hidden_field :doi_requested_state, value: '', id: nil %>
+    <% end %>
+
+    <div class="doi-modes">
+      <div class="doi-mode">
+        <%= radio_button_tag "#{param_key}[doi_mode]", 'none', mode == 'none',
+                             class: 'doi-mode__radio', id: 'doi_mode_none', disabled: minted %>
+        <%= label_tag 'doi_mode_none', class: 'doi-mode__label' do %>
+          <span class="doi-mode__marker" aria-hidden="true"></span>
+          <span>
+            <span class="doi-mode__title"><%= t("#{text_scope}.modes.none.title") %></span>
+            <span class="doi-mode__help"><%= t("#{text_scope}.modes.none.help") %></span>
+          </span>
+        <% end %>
+      </div>
+
+      <div class="doi-mode">
+        <%= radio_button_tag "#{param_key}[doi_mode]", 'existing', mode == 'existing',
+                             class: 'doi-mode__radio', id: 'doi_mode_existing', disabled: minted %>
+        <%= label_tag 'doi_mode_existing', class: 'doi-mode__label' do %>
+          <span class="doi-mode__marker" aria-hidden="true"></span>
+          <span>
+            <span class="doi-mode__title"><%= t('hyrax.doi.form.modes.existing.title') %></span>
+            <span class="doi-mode__help"><%= t('hyrax.doi.form.modes.existing.help') %></span>
+          </span>
+        <% end %>
+
+        <div class="doi-mode__panel">
+          <%= label_tag "#{param_key}_doi", t('hyrax.doi.form.existing.field_label'),
+                        class: 'font-weight-bold d-block' %>
+          <div class="doi-input-group">
+            <span class="doi-input-group__prefix">https://doi.org/</span>
+            <%# Stored multivalued for indexing, but a work has one DOI. %>
+            <%= text_field_tag "#{param_key}[doi][]", doi_value,
+                               id: "#{param_key}_doi",
+                               placeholder: '10.1038/nature12373',
+                               data: { 'doi-input': true } %>
+          </div>
+          <p class="doi-hint"><%= t('hyrax.doi.form.existing.field_hint') %></p>
+
+        </div>
+      </div>
+
+      <% if offers_minting %>
+        <% mint_scope = current_state.present? ? 'minted' : 'mint' %>
+        <div class="doi-mode">
+          <%= radio_button_tag "#{param_key}[doi_mode]", 'mint', mode == 'mint',
+                               class: 'doi-mode__radio', id: 'doi_mode_mint' %>
+          <%= label_tag 'doi_mode_mint', class: 'doi-mode__label' do %>
+            <span class="doi-mode__marker" aria-hidden="true"></span>
+            <span>
+              <span class="doi-mode__title"><%= t("hyrax.doi.form.modes.#{mint_scope}.title") %></span>
+              <span class="doi-mode__help"><%= t("hyrax.doi.form.modes.#{mint_scope}.help") %></span>
+            </span>
+          <% end %>
+
+          <div class="doi-mode__panel">
+            <fieldset class="border-0 p-0 m-0 set-doi-requested-state">
+              <% if current_state.present? %>
+                <p class="form-text"><%= t('hyrax.doi.form.status.minted_notice') %></p>
+              <% end %>
+
+              <div class="doi-statuses">
+                <% Hyrax::DOI::DataCiteRegistrar::STATES.each do |state| %>
+                  <% badge = state == 'draft' ? 'reversible' : 'permanent' %>
+                  <%= label_tag "#{param_key}_doi_requested_state_#{state}", class: 'doi-status' do %>
+                    <%= f.radio_button :doi_requested_state, state,
+                                       class: 'flex-shrink-0 mt-1',
+                                       data: { 'doi-status-radio': true },
+                                       disabled: Hyrax::DOI::DataCiteRegistrar.state_unreachable?(state, from: current_state),
+                                       id: "#{param_key}_doi_requested_state_#{state}" %>
+                    <span>
+                      <span class="doi-status__heading">
+                        <%= t("hyrax.doi.form.status.options.#{state}") %>
+                        <span class="doi-badge doi-badge--<%= badge %>">
+                          <%= t("hyrax.doi.form.status.badges.#{badge}") %>
+                        </span>
+                      </span>
+                      <span class="doi-status__help"><%= t("hyrax.doi.form.status.help.#{state}") %></span>
+                    </span>
+                  <% end %>
+                <% end %>
+              </div>
+
+              <p class="doi-permanent-note">
+                <%= t('hyrax.doi.form.status.permanent_note_html').html_safe %>
+              </p>
+            </fieldset>
+          </div>
+        </div>
+      <% end %>
+    </div>
+  </fieldset>
+</div>

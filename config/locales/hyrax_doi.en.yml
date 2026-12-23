@@ -2,6 +2,68 @@
 en:
   hyrax:
     doi:
+      form:
+        intro: >-
+          A DOI is a permanent link to this work. Use this tab either to record a DOI this
+          work was already given elsewhere, or to mint a new one.
+        saved_note: Nothing is minted or recorded until this work is saved.
+        record_only:
+          intro: >-
+            A DOI is a permanent link to this work. Use this tab to record a DOI this work
+            was already given elsewhere.
+          saved_note: Nothing is recorded until this work is saved.
+          modes:
+            none:
+              title: This work has no DOI
+              help: The default. You can record one at any time after this work is deposited.
+        legend: DOI for this work
+        missing_required_confirm: >-
+          DataCite requires %{fields} for a registered or findable DOI, and this form leaves
+          them blank. No DOI will be created until they are filled in. Save anyway?
+
+        modes:
+          none:
+            title: Do not mint a DOI
+            help: >-
+              The default. You can record or mint one at any time after this work is
+              deposited.
+          existing:
+            title: This work already has a DOI
+            help: It was published elsewhere first. Enter that DOI here.
+          mint:
+            title: Mint a new DOI for this work
+            help: This repository registers the DOI with DataCite on your behalf.
+          minted:
+            title: DOI status
+            help: This repository created this work's DOI at DataCite and keeps it up to date.
+
+        existing:
+          field_label: Existing DOI
+          field_hint: >-
+            Enter just the part after the resolver, for example 10.1038/nature12373.
+        status:
+          minted_notice: >-
+            This work already has a DOI, so options it can no longer return to are
+            unavailable.
+          permanent_note_html: >-
+            Registered and findable DOIs are permanent: they cannot be withdrawn once the work
+            is saved. A work awaiting review keeps a draft DOI until it is approved. Choose
+            <strong>Draft</strong> if you are unsure.
+          badges:
+            reversible: Reversible
+            permanent: Permanent
+          options:
+            draft: Draft
+            registered: Registered
+            findable: Findable
+          help:
+            draft: Reserved for later. Does not resolve yet and can still be deleted.
+            registered: >-
+              Resolves permanently once saved, even while this work is private. Not listed in
+              DataCite search.
+            findable: >-
+              Resolves permanently once saved, and appears in DataCite search once this work is
+              public.
       property_check:
         errors:
           index_key_taken: >-
@@ -20,3 +82,8 @@ en:
           requested_state_missing: >-
             %{classes} have a `doi` property but no `doi_requested_state`, so they can show DOIs
             but cannot mint them.
+
+    works:
+      form:
+        tab:
+          doi: DOI
