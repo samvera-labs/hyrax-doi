@@ -14,6 +14,28 @@ module Hyrax
         end
       end
 
+      # Allow flipflop to load config/features.rb from the Hyrax gem:
+      initializer 'configure' do
+        Flipflop::FeatureLoader.current.append(self)
+      end
+
+      # Registers itself so installing the gem is enough. Hyrax ships an empty registrar
+      # hash and its own generator only writes one into a host initializer, which is easy
+      # to skip and leaves minting silently unavailable.
+      initializer 'hyrax_doi.register_registrars' do
+        config.to_prepare { Hyrax::DOI::Engine.register_registrar }
+      end
+
+      # Matched by name, since a code reload leaves the entry pointing at the class from
+      # before it; a registrar the application put there itself is kept.
+      def self.register_registrar(hyrax_config = Hyrax.config)
+        registrar = Hyrax::DOI::DataCiteRegistrar
+        current = hyrax_config.identifier_registrars[:datacite]
+        return unless current.nil? || current.try(:name) == registrar.name
+
+        hyrax_config.identifier_registrars = hyrax_config.identifier_registrars.merge(datacite: registrar)
+      end
+
       # Lets a non-flex application `include Hyrax::Schema(:doi)` and pick up
       # config/metadata/doi.yaml from this gem. Added after the application's root because
       # the first match wins, so the application can still shadow it with its own doi.yaml.
