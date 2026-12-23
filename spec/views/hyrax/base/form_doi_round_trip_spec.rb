@@ -65,4 +65,15 @@ RSpec.describe 'submitting the DOI tab', type: :view do
       expect(resubmit.doi_requested_state).to eq 'findable'
     end
   end
+
+  describe 'a reserved DOI on a form shown again after a failed save' do
+    before do
+      form.validate('doi_mode' => 'mint', 'doi_reserved' => '10.5072/reserved',
+                    'doi' => [''], 'doi_requested_state' => 'draft')
+    end
+
+    it 'is submitted again rather than lost' do
+      expect(Array(resubmit.doi)).to eq ['10.5072/reserved']
+    end
+  end
 end
